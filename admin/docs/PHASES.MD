@@ -10,14 +10,16 @@ The admin panel will be developed and deployed independently from the public web
 
 - [x] Initialize the Next.js application with TypeScript.
 - [x] Configure Tailwind CSS.
-- [ ] Configure shadcn/ui.
+- [x] Configure shadcn/ui.
 - [x] Establish reusable design tokens and styling conventions.
 - [x] Set up the application folder structure.
 - [x] Add the environment variable template.
 - [x] Establish the shared utilities, types and configuration structure.
 - [x] Configure ESLint.
-- [ ] Configure code formatting.
-- [ ] Set up the API client and data-fetching architecture.
+- [x] Configure code formatting.
+- [x] Install the frontend package set (forms, validation, data fetching, tables, rich text, toasts).
+- [x] Configure the testing toolchain (Vitest + Testing Library, Playwright). No specs yet by design.
+- [ ] Set up the API client and data-fetching architecture (TanStack Query installed; client, providers and generated OpenAPI types pending the backend spec).
 - [x] Establish initial documentation and development guidelines.
 - [x] Add the initial admin-panel placeholder page.
 
@@ -42,13 +44,13 @@ The admin panel will be developed and deployed independently from the public web
 
 **Objective:** Build the core administrative interface and navigation system.
 
-- [ ] Develop the responsive application shell.
-- [ ] Implement sidebar navigation.
-- [ ] Create the header and account menu.
-- [ ] Develop the dashboard overview.
-- [ ] Add relevant statistics and summary cards.
-- [ ] Implement activity and recent-update sections.
-- [ ] Establish reusable page layouts and navigation patterns.
+- [x] Develop the responsive application shell.
+- [x] Implement sidebar navigation.
+- [x] Create the header and account menu.
+- [x] Develop the dashboard overview.
+- [x] Add relevant statistics and summary cards.
+- [x] Implement activity and recent-update sections.
+- [x] Establish reusable page layouts and navigation patterns.
 - [ ] Handle loading, empty and error states.
 
 **Deliverable:** A functional dashboard with consistent navigation and reusable interface components.
@@ -163,4 +165,4 @@ The following principles will guide implementation throughout the project:
 - Module scope and implementation priorities will follow the approved project requirements.
 - Additional functionality will be introduced based on actual business needs rather than unnecessary complexity.
 
-**Status:** Phase 1 foundation scaffolded. The initial admin-panel placeholder builds and lints successfully; feature development is pending.
+**Status (26 Nov 2026):** Phase 1 is complete apart from the API client. Next.js 16, React 19, Tailwind 4, shadcn/ui (Base UI), ESLint and Prettier are configured; the package set for forms, data fetching, tables and rich text is installed; Vitest and Playwright are wired up with no specs yet by design. Phase 3 is under way: the responsive shell, role-aware sidebar, header and account menu, and a dashboard with sample data are built, with honest "not built yet" screens for the remaining routes. Loading, empty and error states are still to do, and the dashboard figures are mock data until the API exists. Feature development and backend integration are pending.
