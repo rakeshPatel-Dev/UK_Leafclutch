@@ -1,0 +1,114 @@
+import "server-only"
+
+import { ApiError, toApiError } from "./errors"
+
+export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+
+export type ApiRequestOptions = {
+  method?: ApiMethod
+  body?: unknown
+  /** Supabase access token, forwarded as a Bearer header. */
+  token?: string
+  /** Only for `POST /auth/audit`; never send it on ordinary requests. */
+  bffSecret?: string
+  headers?: Record<string, string>
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+const API_PREFIX = "/api/v1"
+const DEFAULT_TIMEOUT_MS = 30_000
+
+function apiOrigin(): string {
+  const origin = process.env.API_ORIGIN
+
+  if (!origin) {
+    throw new ApiError({
+      status: 500,
+      code: "configuration_error",
+      message: "API_ORIGIN is not set for the admin BFF.",
+    })
+  }
+
+  return origin.replace(/\/+$/, "")
+}
+
+function buildUrl(path: string): string {
+  return `${apiOrigin()}${API_PREFIX}${path.startsWith("/") ? path : `/${path}`}`
+}
+
+function readPayload(text: string): unknown {
+  if (text.length === 0) return null
+
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Server-side transport for the FastAPI contract.
+ *
+ * The browser never calls FastAPI directly: route handlers pass the session's
+ * access token in, and the response is returned unchanged. Non-idempotent
+ * writes are never retried here; the caller decides when a retry is safe.
+ */
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const headers = new Headers({
+    Accept: "application/json",
+    ...options.headers,
+  })
+
+  if (options.body !== undefined) {
+    headers.set("Content-Type", "application/json")
+  }
+
+  if (options.token) {
+    headers.set("Authorization", `Bearer ${options.token}`)
+  }
+
+  if (options.bffSecret) {
+    headers.set("X-BFF-Secret", options.bffSecret)
+  }
+
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+
+  let response: Response
+
+  try {
+    response = await fetch(buildUrl(path), {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: "no-store",
+      signal,
+    })
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === "TimeoutError"
+
+    throw new ApiError({
+      status: 0,
+      code: timedOut ? "request_timeout" : "network_error",
+      message: timedOut
+        ? "The service took too long to respond. Please try again."
+        : "We could not reach the service. Check your connection and try again.",
+      cause: error,
+    })
+  }
+
+  const requestId = response.headers.get("X-Request-ID") ?? undefined
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const payload = readPayload(await response.text())
+
+  if (!response.ok) {
+    throw toApiError(response.status, payload, requestId)
+  }
+
+  return payload as T
+}

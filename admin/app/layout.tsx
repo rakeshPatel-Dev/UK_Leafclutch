@@ -1,18 +1,14 @@
 import type { Metadata } from "next"
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google"
+import { Manrope } from "next/font/google"
 import "./globals.css"
+import { AppProviders } from "@/components/providers/app-providers"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-const plexSans = IBM_Plex_Sans({
+const manrope = Manrope({
   variable: "--font-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-})
-
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
 })
 
 export const metadata: Metadata = {
@@ -22,8 +18,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn("h-full", "antialiased", plexSans.variable, plexMono.variable)}>
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+    <html lang="en" className={cn("h-full", "antialiased", manrope.variable)}>
+      <body className="flex min-h-full flex-col bg-background font-sans">
+        <AppProviders>
+          <TooltipProvider>{children}</TooltipProvider>
+        </AppProviders>
+      </body>
     </html>
   )
 }
