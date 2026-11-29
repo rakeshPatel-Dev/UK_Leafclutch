@@ -1,0 +1,108 @@
+"use client"
+
+import { motion, useReducedMotion } from "framer-motion"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { BrandMark } from "@/components/shared/brand-mark"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar"
+import { navForRole } from "@/config/navigation"
+import { session } from "@/lib/auth/session"
+import { cn } from "@/lib/utils"
+
+export function AppSidebar() {
+  const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
+  const groups = navForRole(session.role)
+
+  return (
+    <Sidebar variant="floating" collapsible="icon">
+      <SidebarHeader className="px-3 py-4 group-data-[collapsible=icon]:px-1.5">
+        <Link
+          href="/"
+          className="flex items-center gap-3 rounded-2xl px-2 py-2 outline-hidden group-data-[collapsible=icon]:px-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-sidebar-accent text-brand-green ring-1 ring-sidebar-border group-data-[collapsible=icon]:size-9">
+            <BrandMark className="size-6 group-data-[collapsible=icon]:size-5" />
+          </span>
+          <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
+            <span className="truncate text-base font-semibold tracking-[-0.01em]">Leafclutch</span>
+            <span className="truncate text-sm text-sidebar-foreground/55">UK content</span>
+          </span>
+        </Link>
+      </SidebarHeader>
+
+      <SidebarContent className="gap-0 px-3 pb-6 group-data-[collapsible=icon]:px-1.5">
+        {groups.map((group) => (
+          <SidebarGroup key={group.label} className="py-3">
+            <SidebarGroupLabel className="h-8 px-3 text-sm font-medium text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
+              {group.label}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1">
+                {group.items.map((item) => {
+                  const active = pathname === item.href
+
+                  return (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton
+                        render={<Link href={item.href} />}
+                        isActive={active}
+                        tooltip={item.title}
+                        className={cn(
+                          "relative h-11 gap-3 rounded-full px-3.5 text-[15px] transition-colors duration-200 ease-out group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!",
+                          active
+                            ? "font-medium text-sidebar-foreground hover:bg-transparent data-active:bg-transparent"
+                            : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                        )}
+                      >
+                        {active ? (
+                          <motion.span
+                            aria-hidden="true"
+                            layoutId="sidebar-active-pill"
+                            className="absolute inset-0 rounded-full bg-sidebar-accent"
+                            transition={
+                              reduceMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 240, damping: 30, mass: 0.9 }
+                            }
+                          />
+                        ) : null}
+                        <item.icon
+                          className={cn(
+                            "relative z-10 size-4.5 transition-colors duration-200 ease-out",
+                            active && "text-brand-green",
+                          )}
+                        />
+                        <span className="relative z-10 group-data-[collapsible=icon]:hidden">
+                          {item.title}
+                        </span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+
+      <SidebarFooter className="border-t border-sidebar-border px-4 py-4 group-data-[collapsible=icon]:hidden">
+        <div className="flex items-center justify-between gap-3 text-sm text-sidebar-foreground/50">
+          <span className="truncate">Foundation build</span>
+          <span className="tabular-nums">v0.1.0</span>
+        </div>
+      </SidebarFooter>
+    </Sidebar>
+  )
+}
