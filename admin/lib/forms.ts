@@ -39,6 +39,23 @@ export function cloneValues<T extends FormValues>(values: T): T {
   return structuredClone(values)
 }
 
+/** Read a field by name, following dots into nested payloads. */
+export function getFieldValue(values: FormValues, path: string): FormValue | undefined {
+  const [head, ...rest] = path.split(".")
+  if (rest.length === 0) return values[head]
+
+  const nested = values[head]
+  return isFormValues(nested) ? getFieldValue(nested, rest.join(".")) : undefined
+}
+
+/** Write a field by name, creating the nested payloads on the way down. */
+export function setFieldValue(values: FormValues, path: string, value: FormValue): FormValues {
+  const [head, ...rest] = path.split(".")
+  if (rest.length === 0) return { ...values, [head]: value }
+
+  return { ...values, [head]: setFieldValue(asFormValues(values[head]), rest.join("."), value) }
+}
+
 export function isSameValues(left: FormValues, right: FormValues): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }

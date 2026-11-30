@@ -2,7 +2,7 @@
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import { SectionForm } from "@/features/content/section-form"
+import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { cloneValues, isSameValues } from "@/lib/forms"
 import { SECTION_META, SECTION_VALUES } from "@/lib/mock/sections"
@@ -10,6 +10,7 @@ import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
+import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 
@@ -152,18 +153,7 @@ export function SectionsEditor() {
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      {selected ? (
-                        <motion.span
-                          aria-hidden="true"
-                          layoutId="page-section-tab-pill"
-                          className="absolute inset-0 rounded-full bg-card shadow-sm ring-1 ring-border/60"
-                          transition={
-                            reduceMotion
-                              ? { duration: 0 }
-                              : { type: "spring", stiffness: 240, damping: 30, mass: 0.9 }
-                          }
-                        />
-                      ) : null}
+                      {selected ? <TabIndicator layoutId="page-section-tab-pill" /> : null}
                       <span className="relative z-10 flex items-center gap-2">
                         {SECTION_DEFINITIONS[key].title}
                       </span>
@@ -198,9 +188,10 @@ export function SectionsEditor() {
               hidden={active !== key}
               className="outline-none"
             >
-              <SectionForm
-                definition={SECTION_DEFINITIONS[key]}
+              <FieldGroupForm
+                groups={SECTION_DEFINITIONS[key].groups}
                 values={values[key]}
+                idPrefix={`section-${key}`}
                 onChange={(next) => setValues((current) => ({ ...current, [key]: next }))}
               />
             </div>

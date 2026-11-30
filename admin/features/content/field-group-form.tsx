@@ -1,27 +1,31 @@
 "use client"
 
 import { FieldRenderer } from "@/features/content/field-renderer"
-import type { SectionDefinition } from "@/lib/types/fields"
+import { getFieldValue, setFieldValue } from "@/lib/forms"
+import type { FieldGroup } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 
-export function SectionForm({
-  definition,
+/** One card of grouped fields, used by every editor screen. */
+export function FieldGroupForm({
+  groups,
   values,
+  idPrefix,
   onChange,
 }: {
-  definition: SectionDefinition
+  groups: readonly FieldGroup[]
   values: FormValues
+  idPrefix: string
   onChange: (values: FormValues) => void
 }) {
   return (
-    <form className="h-full rounded-4xl border bg-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
+    <form className="@container h-full rounded-4xl border bg-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {definition.groups.map((group) => (
+        {groups.map((group) => (
           <div
             key={group.title}
-            className="grid gap-6 border-b px-6 py-7 last:border-b-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10 lg:px-8"
+            className="grid gap-6 border-b px-6 py-7 last:border-b-0 @2xl:grid-cols-[220px_minmax(0,1fr)] @2xl:gap-10 @2xl:px-8"
           >
-            <div className="lg:pt-1">
+            <div className="@2xl:pt-1">
               <h3 className="text-[15px] font-semibold tracking-[-0.01em]">{group.title}</h3>
               {group.description ? (
                 <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
@@ -35,9 +39,9 @@ export function SectionForm({
                 <FieldRenderer
                   key={field.name}
                   field={field}
-                  value={values[field.name]}
-                  idPrefix={`section-${definition.key}`}
-                  onChange={(next) => onChange({ ...values, [field.name]: next })}
+                  value={getFieldValue(values, field.name)}
+                  idPrefix={idPrefix}
+                  onChange={(next) => onChange(setFieldValue(values, field.name, next))}
                 />
               ))}
             </div>

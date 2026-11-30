@@ -1,10 +1,17 @@
 import type { SettingsTab } from "@/lib/types/fields"
 
+/**
+ * Field registry for `SiteSettingsData`.
+ *
+ * The singleton is seeded with the key `site`; there is no create or delete.
+ * Values are grouped into the tabs an editor looks for, but the wire payload
+ * is one object.
+ */
 export const SETTINGS_TABS: readonly SettingsTab[] = [
   {
     id: "company",
     title: "Company",
-    description: "The legal identity shown on privacy, terms, the footer and contact.",
+    description: "The legal identity shown on the legal pages, the footer and contact.",
     groups: [
       {
         title: "Legal identity",
@@ -14,112 +21,21 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
             label: "Legal name",
             control: "text",
             requiredAtPublish: true,
-            help: "The parent company's exact legal name.",
+            help: "The company's exact registered name.",
           },
           {
-            name: "trading_name",
-            label: "Trading name",
-            control: "text",
-            help: "Leave empty when the legal name is also the trading name.",
-          },
-          {
-            name: "country",
-            label: "Country",
+            name: "country_of_incorporation",
+            label: "Country of incorporation",
             control: "text",
             requiredAtPublish: true,
           },
           {
-            name: "address",
-            label: "Legal address",
-            control: "string-list",
-            minItems: 2,
-            maxItems: 4,
-            itemMaxLength: 80,
-            itemLabel: "Address line",
-            addLabel: "Add address line",
+            name: "geographic_address",
+            label: "Geographic address",
+            control: "textarea",
+            rows: 3,
             requiredAtPublish: true,
-          },
-        ],
-      },
-      {
-        title: "UK establishment",
-        description:
-          "When this is on, the regulation 63 fields are required before the settings can publish.",
-        fields: [
-          {
-            name: "uk_establishment",
-            label: "UK establishment",
-            control: "switch",
-            defaultValue: false,
-          },
-          {
-            name: "home_registry",
-            label: "Home registry",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "registration_number",
-            label: "Registration number",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "head_office_location",
-            label: "Head office location",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "legal_form",
-            label: "Legal form",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "limited_liability",
-            label: "Limited liability",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "insolvency_information",
-            label: "Insolvency information",
-            control: "text",
-            requiredWhen: { field: "uk_establishment", is: "true" },
-          },
-          {
-            name: "vat_number",
-            label: "VAT number",
-            control: "text",
-            help: "The VAT line renders only when this is set.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "brand",
-    title: "Brand",
-    description: "The header logo and the link to the Nepal site.",
-    groups: [
-      {
-        title: "Identity",
-        fields: [
-          {
-            name: "site_logo_id",
-            label: "Header logo",
-            control: "media",
-            maxItems: 1,
-            mediaRole: "site_logo",
-            help: "Leave empty to use the repository asset.",
-          },
-          {
-            name: "nepal_site_url",
-            label: "Nepal site URL",
-            control: "url",
-            maxLength: 200,
-            help: "The hreflang target. Leave empty until it is confirmed.",
+            help: "One address, as it should appear in print.",
           },
         ],
       },
@@ -128,7 +44,7 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
   {
     id: "contact",
     title: "Contact",
-    description: "The one monitored address and the site-wide phone line.",
+    description: "Where enquiries and client messages are sent.",
     groups: [
       {
         title: "Details",
@@ -137,101 +53,60 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
             name: "contact_email",
             label: "Contact email",
             control: "email",
-            maxLength: 254,
             requiredAtPublish: true,
-            help: "One monitored address for the whole site.",
           },
           {
-            name: "contact_phone",
-            label: "Contact phone",
+            name: "phone",
+            label: "Phone",
             control: "text",
-            maxLength: 32,
-            help: "E.164 format. Setting a number also requires the hours it is answered.",
-          },
-          {
-            name: "contact_phone_hours",
-            label: "Phone hours",
-            control: "text",
-            requiredWhen: { field: "contact_phone", is: "set" },
-            help: "The hours this line is answered.",
-          },
-        ],
-      },
-      {
-        title: "Opening hours",
-        fields: [
-          {
-            name: "hours_summary",
-            label: "Hours summary",
-            control: "text",
-            maxLength: 120,
-            help: "UK opening hours, in the site's own words.",
-          },
-          {
-            name: "hours_timezone",
-            label: "Time zone",
-            control: "fixed-text",
-            value: "Europe/London",
-            readOnly: true,
+            help: "Optional. Include the country code.",
           },
         ],
       },
     ],
   },
   {
-    id: "locations",
-    title: "Locations",
-    description: "Real locations only. A city without a country is ambiguous.",
+    id: "registration",
+    title: "Registration",
+    description: "Registry and company details shown with the legal identity.",
     groups: [
       {
-        title: "Contact locations",
+        title: "Registry",
+        fields: [
+          { name: "home_registry", label: "Home registry", control: "text" },
+          { name: "registration_number", label: "Registration number", control: "text" },
+          { name: "head_office_location", label: "Head office location", control: "text" },
+          { name: "legal_form", label: "Legal form", control: "text" },
+          {
+            name: "limited_liability_status",
+            label: "Limited liability status",
+            control: "text",
+          },
+          {
+            name: "insolvency_information",
+            label: "Insolvency information",
+            control: "text",
+            help: "Leave empty when there is nothing to disclose.",
+          },
+          { name: "vat_number", label: "VAT number", control: "text" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "hours",
+    title: "Opening hours",
+    description: "Shown on the contact page in Europe/London time.",
+    groups: [
+      {
+        title: "Working hours",
         fields: [
           {
-            name: "locations",
-            label: "Locations",
-            control: "record-list",
-            itemLabel: "Location",
-            reorderable: true,
-            fields: [
-              {
-                name: "name",
-                label: "City",
-                control: "text",
-                maxLength: 60,
-                required: true,
-              },
-              {
-                name: "address",
-                label: "Address",
-                control: "string-list",
-                minItems: 2,
-                maxItems: 4,
-                itemMaxLength: 80,
-                itemLabel: "Address line",
-                addLabel: "Add address line",
-                required: true,
-              },
-              {
-                name: "country",
-                label: "Country",
-                control: "text",
-                required: true,
-              },
-              {
-                name: "phone",
-                label: "Phone",
-                control: "text",
-                maxLength: 32,
-                help: "E.164 format.",
-              },
-              {
-                name: "phone_hours",
-                label: "Phone hours",
-                control: "text",
-                requiredWhen: { field: "phone", is: "set" },
-                help: "No location time zone is stored in Phase 1 (decision 71).",
-              },
-            ],
+            name: "working_hours",
+            label: "Hours",
+            control: "working-hours",
+            requiredAtPublish: true,
+            help: "One row per day. A closed day hides its times.",
           },
         ],
       },
@@ -240,39 +115,26 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
   {
     id: "footer",
     title: "Footer",
-    description: "The short note and ordered site links. Legal links are appended from routes.",
+    description: "Links shown in the site footer, in order.",
     groups: [
       {
-        title: "Footer content",
+        title: "Footer links",
         fields: [
           {
-            name: "footer_note",
-            label: "Footer note",
-            control: "text",
-            maxLength: 160,
-            help: "One line.",
-          },
-          {
             name: "footer_links",
-            label: "Footer links",
+            label: "Links",
             control: "record-list",
-            itemLabel: "Link",
+            itemLabel: "Footer link",
             reorderable: true,
+            help: "The four legal pages are linked from their own records. Add any other footer link here.",
             fields: [
-              {
-                name: "label",
-                label: "Link text",
-                control: "text",
-                maxLength: 40,
-                required: true,
-              },
+              { name: "label", label: "Label", control: "text", required: true, maxLength: 40 },
               {
                 name: "href",
                 label: "Target",
                 control: "text",
-                maxLength: 200,
                 required: true,
-                help: "An anchor or a path.",
+                placeholder: "/contact",
               },
             ],
           },
@@ -283,59 +145,30 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
   {
     id: "seo",
     title: "SEO defaults",
-    description: "Fallbacks used when a page omits its own metadata.",
+    description: "Used when a page has no title, description or social image of its own.",
     groups: [
       {
         title: "Defaults",
         fields: [
           {
-            name: "seo_title_suffix",
-            label: "Title suffix",
+            name: "seo_defaults.meta_title",
+            label: "Meta title",
             control: "text",
-            maxLength: 40,
-            help: "Appended only when the page title does not already end with it.",
+            maxLength: 60,
           },
           {
-            name: "seo_description",
-            label: "Description",
+            name: "seo_defaults.meta_description",
+            label: "Meta description",
             control: "textarea",
-            maxLength: 160,
             rows: 3,
-            help: "Fills a page that omits its own description.",
+            maxLength: 160,
           },
           {
-            name: "seo_og_image_id",
-            label: "Social image",
+            name: "seo_defaults.default_social_image_media_id",
+            label: "Default social image",
             control: "media",
             maxItems: 1,
-            mediaRole: "og_image",
-            help: "The fallback social card.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "cta",
-    title: "Call to action",
-    description: "The button label shared by the header and footer.",
-    groups: [
-      {
-        title: "Button",
-        fields: [
-          {
-            name: "cta_label",
-            label: "Button label",
-            control: "text",
-            maxLength: 30,
-            requiredAtPublish: true,
-          },
-          {
-            name: "cta_href",
-            label: "Button target",
-            control: "fixed-link",
-            href: "#contact",
-            readOnly: true,
+            help: "A live public image, at least 1200 × 630.",
           },
         ],
       },

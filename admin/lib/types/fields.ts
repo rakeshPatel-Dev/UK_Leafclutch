@@ -100,6 +100,11 @@ export type StringListField = BaseField & {
   addLabel?: string
 }
 
+/** Seven fixed rows of opening hours, stored as `WorkingHour[]`. */
+export type WorkingHoursField = BaseField & {
+  control: "working-hours"
+}
+
 /** A picker over records that live on their own screen (services, projects…). */
 export type SectionItemsField = BaseField & {
   control: "section-items"
@@ -163,6 +168,7 @@ export type FieldDefinition =
   | ToggleField
   | SelectField
   | StringListField
+  | WorkingHoursField
   | SectionItemsField
   | RecordPickerField
   | RecordListField
@@ -187,7 +193,7 @@ export type SectionDefinition<K extends SectionKey = SectionKey> = {
   groups: readonly FieldGroup[]
 }
 
-export type SettingsTabId = "company" | "brand" | "contact" | "locations" | "footer" | "seo" | "cta"
+export type SettingsTabId = "company" | "contact" | "registration" | "hours" | "footer" | "seo"
 
 export type SettingsTab = {
   id: SettingsTabId

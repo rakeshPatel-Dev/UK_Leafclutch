@@ -37,6 +37,7 @@ function emptyRow(fields: readonly FieldDefinition[]): FormValues {
         row[field.name] = field.min ?? 0
         break
       case "string-list":
+      case "working-hours":
       case "section-items":
       case "record-list":
       case "media-list":

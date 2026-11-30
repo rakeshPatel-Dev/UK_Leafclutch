@@ -177,8 +177,6 @@ export function SectionItemsField({
               No {source.plural.toLowerCase()} yet.{" "}
               <Link
                 href={source.href}
-                target="_blank"
-                rel="noreferrer"
                 className="font-medium text-foreground underline underline-offset-4"
               >
                 Create one in {source.page}

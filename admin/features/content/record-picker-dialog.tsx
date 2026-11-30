@@ -2,6 +2,7 @@
 
 import { Check, Search, SearchX, X } from "lucide-react"
 import { useMemo, useState } from "react"
+import { AnimatedList } from "@/components/shared/animated-list"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -183,50 +184,48 @@ function PickerBody({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {visible.length > 0 ? (
-          <ul className="flex flex-col gap-0.5">
-            {visible.map((item) => {
-              const isSelected = selected.has(item.id)
-              const blocked = !isSelected && atLimit
+        <AnimatedList items={visible} getKey={(item) => item.id} className="flex flex-col gap-0.5">
+          {(item) => {
+            const isSelected = selected.has(item.id)
+            const blocked = !isSelected && atLimit
 
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    disabled={blocked}
-                    onClick={() => choose(item.id)}
-                    className={cn(
-                      "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                      isSelected ? "bg-muted/60" : "hover:bg-muted/50",
-                      blocked && "cursor-not-allowed opacity-50",
-                    )}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                        isSelected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input bg-background",
-                      )}
-                    >
-                      {isSelected ? <Check className="size-3" /> : null}
+            return (
+              <button
+                type="button"
+                aria-pressed={isSelected}
+                disabled={blocked}
+                onClick={() => choose(item.id)}
+                className={cn(
+                  "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                  isSelected ? "bg-muted/60" : "hover:bg-muted/50",
+                  blocked && "cursor-not-allowed opacity-50",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                    isSelected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input bg-background",
+                  )}
+                >
+                  {isSelected ? <Check className="size-3" /> : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{item.title}</span>
+                  {item.meta ? (
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {item.meta}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-medium">{item.title}</span>
-                      {item.meta ? (
-                        <span className="block truncate text-sm text-muted-foreground">
-                          {item.meta}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
+                  ) : null}
+                </span>
+              </button>
+            )
+          }}
+        </AnimatedList>
+
+        {visible.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
               <SearchX aria-hidden="true" className="size-5" />
@@ -241,7 +240,7 @@ function PickerBody({
               Clear search and filters
             </Button>
           </div>
-        )}
+        ) : null}
       </div>
 
       <DialogFooter className="shrink-0 flex-row items-center justify-between border-t bg-muted/30 px-6 py-4">

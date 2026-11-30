@@ -1,6 +1,7 @@
 "use client"
 
 import { Image as ImageIcon, Link2, Lock } from "lucide-react"
+import { SwitchControl } from "@/components/shared/switch-control"
 import { ActionLinkField } from "@/features/content/action-link-field"
 import { FieldFrame } from "@/features/content/field-frame"
 import { MediaField } from "@/features/content/media-field"
@@ -9,6 +10,7 @@ import { RecordPickerField } from "@/features/content/record-picker-field"
 import { SectionItemsField } from "@/features/content/section-items-field"
 import { SourceLink } from "@/features/content/source-link"
 import { StringListField } from "@/features/content/string-list-field"
+import { WorkingHoursField } from "@/features/content/working-hours-field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
@@ -16,7 +18,6 @@ import { asBoolean, asInputValue, asString, asStringArray } from "@/lib/forms"
 import { SECTION_ITEM_RECORDS } from "@/lib/mock/records"
 import type { FieldDefinition } from "@/lib/types/fields"
 import type { FormValue } from "@/lib/types/forms"
-import { cn } from "@/lib/utils"
 
 function describedBy(id: string, field: FieldDefinition): string | undefined {
   const ids = [
@@ -25,59 +26,6 @@ function describedBy(id: string, field: FieldDefinition): string | undefined {
   ].filter((entry): entry is string => entry !== null)
 
   return ids.length > 0 ? ids.join(" ") : undefined
-}
-
-function SwitchControl({
-  id,
-  checked,
-  describedBy,
-  disabled,
-  label,
-  onChange,
-}: {
-  id: string
-  checked: boolean
-  describedBy?: string
-  disabled?: boolean
-  label: string
-  onChange: (checked: boolean) => void
-}) {
-  return (
-    <div
-      onClick={(e) => {
-        e.preventDefault()
-        onChange(!checked)
-      }}
-      aria-label="click to toggle"
-      className="flex cursor-pointer items-center gap-3 rounded-full border bg-muted/20 px-3 py-1.5"
-    >
-      <span className="text-sm text-muted-foreground">
-        {label}
-        {disabled ? " · Read only" : ""}
-      </span>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-describedby={describedBy}
-        disabled={disabled}
-        // onClick={() => onChange(!checked)}
-        className={cn(
-          "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50",
-          checked ? "border-primary bg-primary" : "border-input bg-muted",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-5 rounded-full bg-background shadow-sm transition-transform",
-            checked ? "translate-x-6" : "translate-x-1",
-          )}
-        />
-      </button>
-    </div>
-  )
 }
 
 export function FieldRenderer({
@@ -289,6 +237,9 @@ export function FieldRenderer({
 
     case "string-list":
       return <StringListField field={field} value={value} onChange={onChange} id={id} />
+
+    case "working-hours":
+      return <WorkingHoursField field={field} value={value} onChange={onChange} id={id} />
 
     case "section-items":
       return <SectionItemsField field={field} value={value} onChange={onChange} id={id} />
