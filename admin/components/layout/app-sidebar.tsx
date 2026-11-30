@@ -33,7 +33,7 @@ export function AppSidebar() {
           className="flex items-center gap-3 rounded-2xl px-2 py-2 outline-hidden group-data-[collapsible=icon]:px-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-sidebar-accent text-brand-green ring-1 ring-sidebar-border group-data-[collapsible=icon]:size-9">
-            <BrandMark className="size-6 group-data-[collapsible=icon]:size-5" />
+            <BrandMark className="size-7 group-data-[collapsible=icon]:size-5" />
           </span>
           <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-base font-semibold tracking-[-0.01em]">Leafclutch</span>

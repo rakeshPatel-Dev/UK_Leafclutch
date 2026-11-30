@@ -14,6 +14,7 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "Admin Panel | Leafclutch",
   description: "Content management for the Leafclutch UK website.",
+  appleWebApp: { title: "Admin" },
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
