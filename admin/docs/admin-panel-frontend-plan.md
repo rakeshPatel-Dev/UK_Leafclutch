@@ -107,7 +107,7 @@ Each landing-page section has a fixed set of named fields. Repeating content (se
 |---|---|---|
 | Framework | Next.js (App Router) + TypeScript | Matches the PRD |
 | Styling | Tailwind CSS | Same design tokens as the public site |
-| UI components | shadcn/ui (on Radix UI) | Accessible by default, code is owned by the project |
+| UI components | shadcn/ui (on Base UI) | Accessible by default, code is owned by the project |
 | Icons | lucide-react | Pairs with shadcn/ui |
 | Forms | React Hook Form | Fast, handles large forms well |
 | Validation | Zod + @hookform/resolvers | Named in the PRD; share rules with the backend where possible |
@@ -154,15 +154,18 @@ Generate a **typed API client from the OpenAPI spec** (for example with `openapi
 
 ---
 
-## 6. Status (26 Nov 2026)
+## 6. Status (30 Nov 2026)
 
 **Done**
 
 - Package set from section 3 installed: React Hook Form, Zod + `@hookform/resolvers`, TanStack Query, TanStack Table, Tiptap, Sonner, plus Vitest + Testing Library, Playwright, Prettier and `openapi-typescript`.
 - Tooling configured: `vitest.config.mts`, `playwright.config.ts`, `.prettierrc` / `.prettierignore`, ESLint ↔ Prettier integration, and npm scripts for typecheck, test, e2e and format.
 - shadcn/ui initialised with the `base-nova` style, running on Base UI rather than Radix.
-- Build order step 1: responsive shell with a role-aware sidebar (admin and editor see different groups), header breadcrumb, account menu, and a dashboard built from sample data. Every remaining route has an honest "not built yet" screen listing what it will do and what it waits on.
-- Brand tokens (deep forest, lime accent) applied over the shadcn neutral palette; IBM Plex Sans and Plex Mono own the type scale.
+- Responsive shell with a role-aware sidebar (admin and editor see different groups), header breadcrumb, account menu and a dashboard built from sample data.
+- Fixture-driven screens for page sections, services, projects, proof, FAQs, legal pages, site settings, media, enquiries, users and the audit log. Each screen has local save and discard, search and filters; nothing calls the API yet.
+- Login preview at `/login`: email and password, a six-digit authenticator step, show/hide password, inline errors, loading states and a fake sign-out. Real auth, session cookies and route protection wait on the BFF.
+- Brand assets: the logo lockup and emblem are derived into `public/brand/`, and the favicon set plus web manifest are installed.
+- Design tokens: neutral surfaces with a faint navy undertone, Manrope, and brand navy/green used only for the logo, primary actions and small accents.
 
 **Deliberately skipped for now**
 
@@ -171,7 +174,7 @@ Generate a **typed API client from the OpenAPI spec** (for example with `openapi
 
 **Not started**
 
-- Build order steps 2–6: list screen and form renderer, content editors, publish workflow, operational screens.
-- Loading, empty and error states for the shell and dashboard.
-- Typed API client generation — `Backend/` has no OpenAPI spec yet.
-
+- Real authentication: Supabase sign-in, TOTP enrolment, the BFF session cookie and route protection.
+- API integration: the server-side transport, TanStack Query provider and generated OpenAPI types are in place, but no screen queries the contract.
+- Publish workflow, previews, pagination, destructive confirmations and loading, empty and error states.
+- Dashboard aggregates: the figures remain fixtures until a dashboard endpoint exists.

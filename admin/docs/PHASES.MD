@@ -19,7 +19,7 @@ The admin panel will be developed and deployed independently from the public web
 - [x] Configure code formatting.
 - [x] Install the frontend package set (forms, validation, data fetching, tables, rich text, toasts).
 - [x] Configure the testing toolchain (Vitest + Testing Library, Playwright). No specs yet by design.
-- [ ] Set up the API client and data-fetching architecture (TanStack Query installed; client, providers and generated OpenAPI types pending the backend spec).
+- [x] Set up the API client and data-fetching architecture (server-only transport, TanStack Query provider and generated OpenAPI types).
 - [x] Establish initial documentation and development guidelines.
 - [x] Add the initial admin-panel placeholder page.
 
@@ -29,7 +29,7 @@ The admin panel will be developed and deployed independently from the public web
 
 **Objective:** Establish secure administrative access and permission management.
 
-- [ ] Implement the login interface.
+- [x] Implement the login interface (preview at `/login`; BFF integration pending).
 - [ ] Integrate authentication with the backend.
 - [ ] Handle session persistence and expiration.
 - [ ] Implement protected application routes.
@@ -61,14 +61,14 @@ The admin panel will be developed and deployed independently from the public web
 
 Modules will be implemented according to the approved PRD.
 
-- [ ] Services management.
+- [x] Services management.
 - [ ] Products and offerings management.
-- [ ] Projects and portfolio management.
+- [x] Projects and portfolio management.
 - [ ] Blog and article management.
 - [ ] Careers and job application management.
-- [ ] Policies and reports management.
-- [ ] General website content and settings.
-- [ ] Media and asset management.
+- [x] Policies and reports management.
+- [x] General website content and settings.
+- [x] Media and asset management.
 
 Common functionality where applicable:
 
@@ -86,10 +86,10 @@ Common functionality where applicable:
 
 **Objective:** Enable administrators to manage incoming website interactions and operational data.
 
-- [ ] Enquiry management.
-- [ ] Enquiry status and categorization.
-- [ ] Detailed enquiry views.
-- [ ] Search and filtering.
+- [x] Enquiry management.
+- [x] Enquiry status and categorization.
+- [x] Detailed enquiry views.
+- [x] Search and filtering.
 - [ ] Job application review workflows.
 - [ ] Relevant status updates and administrative actions.
 
@@ -103,7 +103,7 @@ Common functionality where applicable:
 - [ ] Advanced media handling.
 - [ ] SEO metadata management.
 - [ ] Content preview workflows.
-- [ ] Audit logs for important administrative actions.
+- [x] Audit logs for important administrative actions.
 - [ ] Activity tracking.
 - [ ] Bulk operations where appropriate.
 - [ ] Additional reporting and analytics.
@@ -165,4 +165,4 @@ The following principles will guide implementation throughout the project:
 - Module scope and implementation priorities will follow the approved project requirements.
 - Additional functionality will be introduced based on actual business needs rather than unnecessary complexity.
 
-**Status (26 Nov 2026):** Phase 1 is complete apart from the API client. Next.js 16, React 19, Tailwind 4, shadcn/ui (Base UI), ESLint and Prettier are configured; the package set for forms, data fetching, tables and rich text is installed; Vitest and Playwright are wired up with no specs yet by design. Phase 3 is under way: the responsive shell, role-aware sidebar, header and account menu, and a dashboard with sample data are built, with honest "not built yet" screens for the remaining routes. Loading, empty and error states are still to do, and the dashboard figures are mock data until the API exists. Feature development and backend integration are pending.
+**Status (30 Nov 2026):** Phase 1 is complete. Phase 2's login interface is built as a preview at `/login` — email and password, a six-digit authenticator step, and a sign-out that returns to the form — but it is not connected to Supabase or the BFF, so there is no session cookie or route protection yet. Phase 3's responsive shell, role-aware sidebar, header, account menu and dashboard are built with sample data; loading, empty and error states remain. The fixture-driven screens for sections, services, projects, proof, FAQs, legal pages, settings, media, enquiries, users and the audit log are built with local save and discard, search and filters. Products, blog and careers are not part of this panel. No screen calls the API yet, although the server-side transport, TanStack Query provider and generated OpenAPI types are in place. The publish workflow, previews, pagination, tests and real authentication are still pending.
