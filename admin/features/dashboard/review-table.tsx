@@ -1,7 +1,8 @@
 "use client"
 
-import { motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { useState } from "react"
+import { AnimatedList } from "@/components/shared/animated-list"
 import { StatusBadge } from "@/components/shared/status-badge"
 import {
   Table,
@@ -29,6 +30,7 @@ function matches(item: ReviewItem, filter: FilterId) {
 export function ReviewTable({ items }: { items: ReviewItem[] }) {
   const [filter, setFilter] = useState<FilterId>("all")
   const reduceMotion = useReducedMotion()
+  const shouldReduceMotion = reduceMotion ?? false
   const visible = items.filter((item) => matches(item, filter))
 
   return (
@@ -111,23 +113,36 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visible.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell className="pl-6 font-medium">{item.title}</TableCell>
-                <TableCell className="hidden text-muted-foreground lg:table-cell">
-                  {item.section}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={item.status} />
-                </TableCell>
-                <TableCell className="hidden text-muted-foreground xl:table-cell">
-                  {item.owner}
-                </TableCell>
-                <TableCell className="pr-6 text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                  {item.updated}
-                </TableCell>
-              </TableRow>
-            ))}
+            <AnimatePresence initial={false} mode="popLayout">
+              {visible.map((item) => (
+                <motion.tr
+                  key={item.id}
+                  layout={!shouldReduceMotion}
+                  initial={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -4 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.12 : 0.2,
+                    ease: shouldReduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
+                  }}
+                  className="border-b border-border/70 transition-colors hover:bg-muted/40"
+                >
+                  <TableCell className="pl-6 font-medium">{item.title}</TableCell>
+                  <TableCell className="hidden text-muted-foreground lg:table-cell">
+                    {item.section}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={item.status} />
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground xl:table-cell">
+                    {item.owner}
+                  </TableCell>
+                  <TableCell className="pr-6 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                    {item.updated}
+                  </TableCell>
+                </motion.tr>
+              ))}
+            </AnimatePresence>
             {visible.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
@@ -139,9 +154,14 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
         </Table>
       </div>
 
-      <ul className="md:hidden">
-        {visible.map((item) => (
-          <li key={item.id} className="border-b border-border/70 px-6 py-5 last:border-b-0">
+      <AnimatedList
+        items={visible}
+        getKey={(item) => item.id}
+        className="md:hidden"
+        itemClassName="border-b border-border/70 px-6 py-5 last:border-b-0"
+      >
+        {(item) => (
+          <div>
             <div className="flex items-start justify-between gap-4">
               <p className="text-[15px] font-medium">{item.title}</p>
               <StatusBadge status={item.status} className="shrink-0" />
@@ -149,14 +169,16 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
             <p className="mt-2 text-sm text-muted-foreground">
               {item.section} · {item.owner} · {item.updated}
             </p>
-          </li>
-        ))}
+          </div>
+        )}
+      </AnimatedList>
+      <div className="md:hidden">
         {visible.length === 0 ? (
-          <li className="px-6 py-12 text-center text-sm text-muted-foreground">
+          <p className="px-6 py-12 text-center text-sm text-muted-foreground">
             Nothing in this view.
-          </li>
+          </p>
         ) : null}
-      </ul>
+      </div>
     </section>
   )
 }
