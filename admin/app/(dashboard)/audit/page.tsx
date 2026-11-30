@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
-import { SectionStub } from "@/components/shared/section-stub"
+import { AuditScreen } from "@/features/auth/audit-screen"
 
 export const metadata: Metadata = { title: "Audit log" }
 
 export default function Page() {
-  return <SectionStub section="audit" />
+  return <AuditScreen />
 }

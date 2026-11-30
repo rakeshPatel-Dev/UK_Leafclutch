@@ -1,4 +1,5 @@
 import type { SectionItemKind } from "@/lib/types/content"
+import { MEDIA_RECORDS } from "@/lib/mock/media"
 
 /**
  * Sample records for the section pickers. Replace with the records API once
@@ -73,11 +74,14 @@ export type MediaOption = {
 }
 
 /** Sample library until the media API exists. */
-export const MEDIA_LIBRARY: MediaOption[] = [
-  { id: "media-studio", name: "studio-team.jpg", dimensions: "1600 × 1067", type: "JPEG" },
-  { id: "media-workshop", name: "workshop-table.jpg", dimensions: "1600 × 1067", type: "JPEG" },
-  { id: "media-og-default", name: "og-default.jpg", dimensions: "1200 × 630", type: "JPEG" },
-]
+export const MEDIA_LIBRARY: MediaOption[] = MEDIA_RECORDS.filter(
+  (media) => media.visibility === "public",
+).map((media) => ({
+  id: media.id,
+  name: media.original_filename,
+  dimensions: media.width && media.height ? `${media.width} × ${media.height}` : "—",
+  type: media.mime_type.split("/")[1]?.toUpperCase() ?? "File",
+}))
 
 export function findSectionItemRecord(
   kind: SectionItemKind,

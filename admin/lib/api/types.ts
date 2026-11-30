@@ -50,6 +50,7 @@ export type EnquiryPatch = ApiSchemas["EnquiryPatch"]
 export type AdminUser = ApiSchemas["AdminUser"]
 export type AdminUserList = ApiSchemas["AdminUserList"]
 export type Invite = ApiSchemas["Invite"]
+export type AdminInvite = ApiSchemas["AdminInvite"]
 export type InviteList = ApiSchemas["InviteList"]
 export type InviteCreate = ApiSchemas["InviteCreate"]
 

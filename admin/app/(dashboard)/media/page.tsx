@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
-import { SectionStub } from "@/components/shared/section-stub"
+import { MediaScreen } from "@/features/content/media-screen"
 
 export const metadata: Metadata = { title: "Media" }
 
 export default function Page() {
-  return <SectionStub section="media" />
+  return <MediaScreen />
 }

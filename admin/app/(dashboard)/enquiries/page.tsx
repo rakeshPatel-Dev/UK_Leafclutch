@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
-import { SectionStub } from "@/components/shared/section-stub"
+import { EnquiriesScreen } from "@/features/enquiries/enquiries-screen"
 
 export const metadata: Metadata = { title: "Enquiries" }
 
 export default function Page() {
-  return <SectionStub section="enquiries" />
+  return <EnquiriesScreen />
 }

@@ -1,0 +1,177 @@
+"use client"
+
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { TabIndicator } from "@/components/shared/tab-indicator"
+import { PageHeader } from "@/components/shared/page-header"
+import { Button } from "@/components/ui/button"
+import { SETTINGS_TABS } from "@/config/settings-fields"
+import { FieldGroupForm } from "@/features/content/field-group-form"
+import { useMediaQuery } from "@/hooks/use-media-query"
+import { cloneValues, isSameValues } from "@/lib/forms"
+import { SETTINGS_VALUES } from "@/lib/mock/settings"
+import type { SettingsTabId } from "@/lib/types/fields"
+import { cn } from "@/lib/utils"
+
+const TAB_IDS = SETTINGS_TABS.map((tab) => tab.id)
+
+export function SettingsScreen() {
+  const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
+  const [values, setValues] = useState(() => cloneValues(SETTINGS_VALUES))
+  const [saved, setSaved] = useState(() => cloneValues(SETTINGS_VALUES))
+  const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
+  const reduceMotion = useReducedMotion()
+  const verticalTabs = useMediaQuery("(min-width: 1024px)")
+
+  const dirty = SETTINGS_TABS.reduce<Record<string, boolean>>((result, tab) => {
+    result[tab.id] = !isSameValues(values[tab.id], saved[tab.id])
+    return result
+  }, {})
+  const hasDirty = SETTINGS_TABS.some((tab) => dirty[tab.id])
+
+  useEffect(() => {
+    if (!hasDirty) return
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload)
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
+  }, [hasDirty])
+
+  function save() {
+    setSaved((current) => ({ ...current, [active]: cloneValues(values[active]) }))
+  }
+
+  function discard() {
+    setValues((current) => ({ ...current, [active]: cloneValues(saved[active]) }))
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: SettingsTabId) {
+    const index = TAB_IDS.indexOf(id)
+    const forwardKey = verticalTabs ? "ArrowDown" : "ArrowRight"
+    const backwardKey = verticalTabs ? "ArrowUp" : "ArrowLeft"
+    let nextIndex: number | null = null
+
+    if (event.key === forwardKey) {
+      nextIndex = (index + 1) % TAB_IDS.length
+    } else if (event.key === backwardKey) {
+      nextIndex = (index - 1 + TAB_IDS.length) % TAB_IDS.length
+    } else if (event.key === "Home") {
+      nextIndex = 0
+    } else if (event.key === "End") {
+      nextIndex = TAB_IDS.length - 1
+    } else {
+      return
+    }
+
+    event.preventDefault()
+    const nextId = TAB_IDS[nextIndex]
+    setActive(nextId)
+    tabRefs.current.get(nextId)?.focus()
+  }
+
+  const activeTab = SETTINGS_TABS.find((tab) => tab.id === active) ?? SETTINGS_TABS[0]
+
+  return (
+    <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
+      <PageHeader
+        title={activeTab.title}
+        description={activeTab.description}
+        badge="Published"
+        meta="Updated by Susan · Yesterday"
+        actions={
+          <div className="flex shrink-0 items-center gap-2">
+            <Button type="button" variant="ghost" disabled={!dirty[active]} onClick={discard}>
+              Discard
+            </Button>
+            <Button type="button" disabled={!dirty[active]} onClick={save}>
+              Save changes
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
+        <div className="lg:sticky lg:top-24">
+          <div className="overflow-x-auto pb-1 lg:overflow-visible lg:pb-0">
+            <div
+              role="tablist"
+              aria-label="Site settings"
+              aria-orientation={verticalTabs ? "vertical" : "horizontal"}
+              className="flex w-max gap-1 rounded-full bg-muted p-1 lg:w-full lg:flex-col lg:rounded-3xl lg:p-2"
+            >
+              <LayoutGroup id="settings-tabs">
+                {SETTINGS_TABS.map((tab) => {
+                  const selected = active === tab.id
+
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(node) => {
+                        if (node) tabRefs.current.set(tab.id, node)
+                        else tabRefs.current.delete(tab.id)
+                      }}
+                      id={`settings-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`settings-panel-${tab.id}`}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => setActive(tab.id)}
+                      onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
+                      className={cn(
+                        "relative rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
+                        selected
+                          ? "text-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {selected ? <TabIndicator layoutId="settings-tab-pill" /> : null}
+                      <span className="relative z-10">{tab.title}</span>
+                      {dirty[tab.id] ? (
+                        <>
+                          <motion.span
+                            aria-hidden="true"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+                            className="absolute bottom-1 left-1/2 z-10 h-0.75 w-4 -translate-x-1/2 rounded-full bg-warning lg:top-1/2 lg:bottom-auto lg:left-2 lg:h-4 lg:w-0.75 lg:translate-x-0 lg:-translate-y-1/2"
+                          />
+                          <span className="sr-only">Unsaved changes</span>
+                        </>
+                      ) : null}
+                    </button>
+                  )
+                })}
+              </LayoutGroup>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {SETTINGS_TABS.map((tab) => (
+            <div
+              key={tab.id}
+              id={`settings-panel-${tab.id}`}
+              role="tabpanel"
+              aria-labelledby={`settings-tab-${tab.id}`}
+              tabIndex={0}
+              hidden={active !== tab.id}
+              className="outline-none"
+            >
+              <FieldGroupForm
+                groups={tab.groups}
+                values={values[tab.id]}
+                idPrefix={`settings-${tab.id}`}
+                onChange={(next) => setValues((current) => ({ ...current, [tab.id]: next }))}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
