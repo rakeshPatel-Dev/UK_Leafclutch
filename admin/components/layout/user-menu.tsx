@@ -1,6 +1,7 @@
 "use client"
 
 import { ChevronDown, LogOut } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -14,6 +15,8 @@ import {
 import { roleLabel, session } from "@/lib/auth/session"
 
 export function UserMenu() {
+  const router = useRouter()
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -45,17 +48,11 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem disabled className="justify-between">
-            <span className="flex items-center gap-2">
-              <LogOut className="size-4" />
-              Sign out
-            </span>
-            <span className="text-sm text-muted-foreground">Not connected</span>
+          <DropdownMenuItem onClick={() => router.push("/login")}>
+            <LogOut className="size-4" />
+            Sign out
           </DropdownMenuItem>
         </DropdownMenuGroup>
-        <p className="px-3 pt-2 pb-2 text-sm leading-snug text-muted-foreground">
-          Available once authentication is connected.
-        </p>
       </DropdownMenuContent>
     </DropdownMenu>
   )
