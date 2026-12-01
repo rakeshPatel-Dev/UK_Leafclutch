@@ -12,7 +12,13 @@ import { SourceLink } from "@/features/content/source-link"
 import { StringListField } from "@/features/content/string-list-field"
 import { WorkingHoursField } from "@/features/content/working-hours-field"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { asBoolean, asInputValue, asString, asStringArray } from "@/lib/forms"
 import { SECTION_ITEM_RECORDS } from "@/lib/mock/records"
@@ -211,27 +217,31 @@ export function FieldRenderer({
         <FieldFrame
           id={id}
           label={field.label}
-          labelFor={id}
           help={field.help}
           required={field.required}
           requiredAtPublish={field.requiredAtPublish}
         >
-          <NativeSelect
-            id={id}
-            value={asString(value, field.defaultValue ?? "")}
+          <Select
+            items={field.options}
+            value={asString(value, field.defaultValue ?? "") || null}
             required={field.required}
-            aria-describedby={described}
-            onChange={(event) => onChange(event.target.value)}
+            onValueChange={(next) => onChange(next ?? "")}
           >
-            <option value="" disabled={field.required}>
-              Choose an option
-            </option>
-            {field.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              aria-labelledby={`${id}-label`}
+              aria-describedby={described}
+              className="w-full"
+            >
+              <SelectValue placeholder="Choose an option" />
+            </SelectTrigger>
+            <SelectContent>
+              {field.options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </FieldFrame>
       )
 

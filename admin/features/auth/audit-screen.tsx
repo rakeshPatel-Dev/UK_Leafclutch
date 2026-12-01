@@ -5,7 +5,13 @@ import { ChevronDown, Search } from "lucide-react"
 import { useState } from "react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -24,6 +30,11 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 })
 
 const ENTITY_TYPES = Array.from(new Set(AUDIT_RECORDS.map((entry) => entry.entity_type))).sort()
+
+const ENTITY_OPTIONS = [
+  { value: "all", label: "All entities" },
+  ...ENTITY_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
+]
 
 export function AuditScreen() {
   const [query, setQuery] = useState("")
@@ -63,19 +74,24 @@ export function AuditScreen() {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <NativeSelect
-          aria-label="Filter by entity"
-          className="w-52"
+        <Select
+          items={ENTITY_OPTIONS}
           value={entityType}
-          onChange={(event) => setEntityType(event.target.value)}
+          onValueChange={(next) => {
+            if (next) setEntityType(next)
+          }}
         >
-          <option value="all">All entities</option>
-          {ENTITY_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {type.replaceAll("_", " ")}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="Filter by entity" className="w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ENTITY_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="mt-5 overflow-hidden rounded-4xl border bg-card">

@@ -1,13 +1,56 @@
 "use client"
 
 import { SwitchControl } from "@/components/shared/switch-control"
-import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { FieldFrame } from "@/features/content/field-frame"
 import { asBoolean, asFormValueArray, asFormValues, asString } from "@/lib/forms"
 import type { WorkingHoursField as WorkingHoursFieldDefinition } from "@/lib/types/fields"
 import type { FormValue, FormValues } from "@/lib/types/forms"
+import { timeOptions } from "@/lib/time"
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const
+
+function TimeSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: string
+  disabled: boolean
+  onChange: (next: string) => void
+}) {
+  const options = timeOptions(value)
+
+  return (
+    <Select
+      items={options}
+      value={value || null}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next) onChange(next)
+      }}
+    >
+      <SelectTrigger aria-label={label} className="w-28">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
 function rowsFrom(value: FormValue | undefined): FormValues[] {
   const existing = asFormValueArray(value).map(asFormValues)
@@ -74,24 +117,20 @@ export function WorkingHoursField({
                 onChange={(open) => update(day, { closed: !open })}
               />
               <div className="flex items-center gap-2">
-                <Input
-                  type="time"
-                  aria-label={`${day} opens`}
-                  className="w-28"
+                <TimeSelect
+                  label={`${day} opens`}
                   value={asString(row.opens)}
                   disabled={closed}
-                  onChange={(event) => update(day, { opens: event.target.value })}
+                  onChange={(next) => update(day, { opens: next })}
                 />
                 <span aria-hidden="true" className="text-sm text-muted-foreground">
                   to
                 </span>
-                <Input
-                  type="time"
-                  aria-label={`${day} closes`}
-                  className="w-28"
+                <TimeSelect
+                  label={`${day} closes`}
                   value={asString(row.closes)}
                   disabled={closed}
-                  onChange={(event) => update(day, { closes: event.target.value })}
+                  onChange={(next) => update(day, { closes: next })}
                 />
               </div>
             </div>

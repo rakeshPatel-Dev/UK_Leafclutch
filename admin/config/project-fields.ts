@@ -52,6 +52,7 @@ export function projectFieldGroups(categories: readonly FieldOption[]): FieldGro
     {
       title: "Media",
       description: "Every image must be live public media. The first cover is used in listings.",
+      // shortcut: the row order becomes each item's sort_order when the transport lands.
       fields: [
         {
           name: "media",

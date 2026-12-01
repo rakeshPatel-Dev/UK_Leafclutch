@@ -1,24 +1,34 @@
 "use client"
 
-import { Mail, Search, Send } from "lucide-react"
+import { Mail, Search, SearchX, Send } from "lucide-react"
 import { useState } from "react"
 import { AnimatedList } from "@/components/shared/animated-list"
+import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { EnquiryDetail, EnquiryStatus } from "@/lib/api/types"
 import { ENQUIRY_RECORDS } from "@/lib/mock/enquiries"
+import type { Tone } from "@/lib/tone"
+import { toneText } from "@/lib/tone"
+import { timeOptions } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 const STATUSES: readonly EnquiryStatus[] = ["New", "In progress", "Closed"]
 
-const STATUS_DOTS: Record<EnquiryStatus, string> = {
-  New: "bg-warning",
-  "In progress": "bg-brand",
-  Closed: "bg-muted-foreground/50",
+const STATUS_TONES: Record<EnquiryStatus, Tone> = {
+  New: "warning",
+  "In progress": "info",
+  Closed: "neutral",
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -59,6 +69,9 @@ export function EnquiriesScreen() {
 
   const active = records.find((record) => record.id === activeId) ?? records[0]
   const draft = active ? drafts[active.id] : undefined
+  const [repliedDate = "", repliedTime = ""] = (draft?.first_replied_at ?? "")
+    .slice(0, 16)
+    .split("T")
   const dirty =
     Boolean(active) &&
     (draft?.status !== saved[active?.id ?? ""]?.status ||
@@ -133,10 +146,11 @@ export function EnquiriesScreen() {
         description={
           active ? [active.company, active.service_label].filter(Boolean).join(" · ") : undefined
         }
-        badge={active?.status}
+        badge={draft?.status}
+        badgeTone={draft ? STATUS_TONES[draft.status] : undefined}
         meta={active ? `Received ${formatDate(active.created_at)}` : undefined}
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
               Discard
             </Button>
@@ -188,7 +202,10 @@ export function EnquiriesScreen() {
           <AnimatedList
             items={visible}
             getKey={(record) => record.id}
-            className="mt-4 flex flex-col gap-1 rounded-3xl bg-muted p-2"
+            className={cn(
+              "mt-4 flex flex-col gap-1 rounded-3xl bg-muted p-2",
+              visible.length === 0 && "hidden",
+            )}
           >
             {(record) => (
               <button
@@ -206,10 +223,14 @@ export function EnquiriesScreen() {
                 <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
                   <span
                     aria-hidden="true"
-                    className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOTS[record.status])}
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full bg-current",
+                      toneText[STATUS_TONES[record.status]],
+                    )}
                   />
                   <span className="truncate">
-                    {record.status} · {record.company ?? record.email}
+                    <span className={toneText[STATUS_TONES[record.status]]}>{record.status}</span> ·{" "}
+                    {record.company ?? record.email}
                   </span>
                 </span>
               </button>
@@ -217,9 +238,27 @@ export function EnquiriesScreen() {
           </AnimatedList>
 
           {visible.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed px-4 py-6 text-center text-sm text-pretty text-muted-foreground">
-              No enquiries match that search.
-            </p>
+            <EmptyState
+              compact
+              icon={SearchX}
+              tone="info"
+              title="No enquiries match"
+              description="Try a different name, email or status."
+              className="mt-4"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("")
+                    setStatusFilter("all")
+                  }}
+                >
+                  Clear search and status
+                </Button>
+              }
+            />
           ) : null}
         </div>
 
@@ -256,37 +295,77 @@ export function EnquiriesScreen() {
               </dl>
 
               <div className="mt-6 grid gap-4 border-t pt-5 sm:grid-cols-2">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Status
-                  <NativeSelect
+                <div className="grid gap-1.5 text-sm font-medium">
+                  <span id="enquiry-status-label">Status</span>
+                  <Select
                     value={draft.status}
-                    onChange={(event) =>
+                    onValueChange={(next) => {
+                      if (!next) return
+
                       setDrafts((current) => ({
                         ...current,
-                        [active.id]: { ...draft, status: event.target.value as EnquiryStatus },
+                        [active.id]: { ...draft, status: next },
                       }))
-                    }
+                    }}
                   >
-                    {STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  First replied
-                  <Input
-                    type="datetime-local"
-                    value={draft.first_replied_at}
-                    onChange={(event) =>
-                      setDrafts((current) => ({
-                        ...current,
-                        [active.id]: { ...draft, first_replied_at: event.target.value },
-                      }))
-                    }
-                  />
-                </label>
+                    <SelectTrigger aria-labelledby="enquiry-status-label" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUSES.map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {status}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1.5 text-sm font-medium">
+                  <span id="enquiry-replied-label">First replied</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      type="date"
+                      aria-labelledby="enquiry-replied-label"
+                      className="min-w-0 flex-1"
+                      value={repliedDate}
+                      onChange={(event) => {
+                        const date = event.target.value
+
+                        setDrafts((current) => ({
+                          ...current,
+                          [active.id]: {
+                            ...draft,
+                            first_replied_at: date ? `${date}T${repliedTime || "09:00"}` : "",
+                          },
+                        }))
+                      }}
+                    />
+                    <Select
+                      items={timeOptions(repliedTime)}
+                      value={repliedTime || null}
+                      disabled={!repliedDate}
+                      onValueChange={(next) => {
+                        if (!next) return
+
+                        setDrafts((current) => ({
+                          ...current,
+                          [active.id]: { ...draft, first_replied_at: `${repliedDate}T${next}` },
+                        }))
+                      }}
+                    >
+                      <SelectTrigger aria-label="First replied time" className="w-28">
+                        <SelectValue placeholder="Time" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timeOptions(repliedTime).map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
               </div>
             </section>
 
