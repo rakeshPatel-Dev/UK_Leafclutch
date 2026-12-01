@@ -16,14 +16,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useSession } from "@/components/providers/session-provider"
 import { navForRole } from "@/config/navigation"
-import { session } from "@/lib/auth/session"
 import { cn } from "@/lib/utils"
 
 export function AppSidebar() {
   const pathname = usePathname()
   const reduceMotion = useReducedMotion()
-  const groups = navForRole(session.role)
+  const user = useSession()
+  const groups = navForRole(user.role)
 
   return (
     <Sidebar variant="floating" collapsible="icon">
@@ -37,7 +38,7 @@ export function AppSidebar() {
           </span>
           <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-base font-semibold tracking-[-0.01em]">Leafclutch</span>
-            <span className="truncate text-sm text-sidebar-foreground/55">UK content</span>
+            <span className="truncate text-sm text-sidebar-foreground/65">UK content</span>
           </span>
         </Link>
       </SidebarHeader>
@@ -45,7 +46,7 @@ export function AppSidebar() {
       <SidebarContent className="gap-0 px-3 pb-6 group-data-[collapsible=icon]:px-1.5">
         {groups.map((group) => (
           <SidebarGroup key={group.label} className="py-3">
-            <SidebarGroupLabel className="h-8 px-3 text-sm font-medium text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
+            <SidebarGroupLabel className="h-8 px-3 text-sm font-medium text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden">
               {group.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -62,7 +63,7 @@ export function AppSidebar() {
                         className={cn(
                           "relative h-11 gap-3 rounded-full px-3.5 text-[15px] transition-colors duration-200 ease-out group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!",
                           active
-                            ? "font-medium text-sidebar-foreground hover:bg-transparent data-active:bg-transparent"
+                            ? "font-medium text-primary-foreground hover:bg-transparent hover:text-primary-foreground active:bg-transparent active:text-primary-foreground data-active:bg-transparent data-active:text-primary-foreground"
                             : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
                         )}
                       >
@@ -70,19 +71,18 @@ export function AppSidebar() {
                           <motion.span
                             aria-hidden="true"
                             layoutId="sidebar-active-pill"
-                            className="absolute inset-0 rounded-full bg-sidebar-accent"
+                            className="absolute inset-0 rounded-full bg-linear-to-b from-[oklch(0.24_0.1_264.6)] to-[oklch(0.16_0.09_264.6)] shadow-[0_12px_20px_-10px_rgba(2,14,63,0.55),0_3px_6px_-2px_rgba(2,14,63,0.35),inset_0_1px_0_rgba(255,255,255,0.16)]"
                             transition={
                               reduceMotion
                                 ? { duration: 0 }
-                                : { type: "spring", stiffness: 240, damping: 30, mass: 0.9 }
+                                : { type: "tween", duration: 0.18, ease: [0.22, 1, 0.36, 1] }
                             }
                           />
                         ) : null}
                         <item.icon
-                          className={cn(
-                            "relative z-10 size-4.5 transition-colors duration-200 ease-out",
-                            active && "text-brand-green",
-                          )}
+                          fill={active ? "currentColor" : "none"}
+                          strokeWidth={active ? 1.5 : 2}
+                          className="relative z-10 size-4.5 transition-colors duration-200 ease-out"
                         />
                         <span className="relative z-10 group-data-[collapsible=icon]:hidden">
                           {item.title}
@@ -98,7 +98,7 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border px-4 py-4 group-data-[collapsible=icon]:hidden">
-        <div className="flex items-center justify-between gap-3 text-sm text-sidebar-foreground/50">
+        <div className="flex items-center justify-between gap-3 text-sm text-sidebar-foreground/60">
           <span className="truncate">Foundation build</span>
           <span className="tabular-nums">v0.1.0</span>
         </div>
