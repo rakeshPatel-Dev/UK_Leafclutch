@@ -1,16 +1,21 @@
 import { Badge } from "@/components/ui/badge"
+import type { Tone } from "@/lib/tone"
+import { toneSoft } from "@/lib/tone"
+import { cn } from "@/lib/utils"
 import type { ReactNode } from "react"
 
 export function PageHeader({
   title,
   description,
   badge,
+  badgeTone = "neutral",
   meta,
   actions,
 }: {
   title: string
   description?: string
   badge?: string
+  badgeTone?: Tone
   meta?: string
   actions?: ReactNode
 }) {
@@ -22,7 +27,7 @@ export function PageHeader({
             {title}
           </h1>
           {badge ? (
-            <Badge variant="outline" className="border-dashed text-muted-foreground">
+            <Badge variant="outline" className={cn("border-dashed", toneSoft[badgeTone])}>
               {badge}
             </Badge>
           ) : null}
@@ -33,7 +38,7 @@ export function PageHeader({
           </p>
         ) : null}
       </div>
-      <div className="flex gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         {actions}
         {meta ? <p className="text-sm text-muted-foreground tabular-nums">{meta}</p> : null}
       </div>

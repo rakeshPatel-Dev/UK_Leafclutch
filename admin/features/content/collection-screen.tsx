@@ -1,9 +1,10 @@
 "use client"
 
-import { LayoutGroup, useReducedMotion } from "framer-motion"
-import { Plus, Search } from "lucide-react"
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { FilePlus2, Plus, Search, SearchX } from "lucide-react"
 import { useEffect, useState } from "react"
 import { AnimatedList } from "@/components/shared/animated-list"
+import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
 import { ViewTabs } from "@/components/shared/view-tabs"
@@ -19,6 +20,8 @@ import {
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
 import type { FieldGroup, FieldOption } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
+import type { Tone } from "@/lib/tone"
+import { toneText } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 export type CollectionSnapshot = {
@@ -55,28 +58,30 @@ type ViewState = {
   saved: Record<string, FormValues>
 }
 
-const STATE_DOTS: Record<ContentState, string> = {
-  draft: "bg-muted-foreground",
-  in_review: "bg-warning",
-  published: "bg-success",
-  unpublished_changes: "bg-warning",
+const CONTENT_TONES: Record<ContentState, Tone> = {
+  draft: "neutral",
+  in_review: "warning",
+  published: "success",
+  unpublished_changes: "warning",
 }
 
 function RecordRow({
   title,
-  meta,
+  extra,
   state,
   dirty,
   selected,
   onSelect,
 }: {
   title: string
-  meta: string
+  extra?: string
   state: ContentState
   dirty: boolean
   selected: boolean
   onSelect: () => void
 }) {
+  const tone = toneText[CONTENT_TONES[state]]
+
   return (
     <button
       type="button"
@@ -91,9 +96,12 @@ function RecordRow({
       <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
         <span
           aria-hidden="true"
-          className={cn("size-1.5 shrink-0 rounded-full", STATE_DOTS[state])}
+          className={cn("size-1.5 shrink-0 rounded-full bg-current", tone)}
         />
-        <span className="truncate">{meta}</span>
+        <span className="truncate">
+          <span className={tone}>{contentStateLabel(state)}</span>
+          {extra ? ` · ${extra}` : null}
+        </span>
       </span>
       {dirty ? (
         <>
@@ -232,11 +240,18 @@ export function CollectionScreen({
 
   if (!record) {
     return (
-      <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader
           title={`No ${view.label.toLowerCase()} yet`}
           description={`Create the first ${view.singular} to start editing.`}
-          actions={
+        />
+        <EmptyState
+          icon={FilePlus2}
+          tone="info"
+          title="This list is empty"
+          description="New records will appear here once you create them."
+          className="mt-8"
+          action={
             view.create ? (
               <Button type="button" onClick={add}>
                 <Plus aria-hidden="true" className="size-4" />
@@ -249,15 +264,18 @@ export function CollectionScreen({
     )
   }
 
+  const recordState = contentState(record)
+
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
       <PageHeader
         title={view.title(values) || `Untitled ${view.singular}`}
         description={view.description(record.id, snapshot)}
-        badge={contentStateLabel(contentState(record))}
+        badge={contentStateLabel(recordState)}
+        badgeTone={CONTENT_TONES[recordState]}
         meta={`Updated by ${record.updatedBy} · ${record.updatedAt}`}
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
               Discard
             </Button>
@@ -285,13 +303,17 @@ export function CollectionScreen({
         </div>
       ) : null}
 
-      <div
+      <motion.div
+        key={view.id}
         role="tabpanel"
         id={`collection-panel-${view.id}`}
         aria-labelledby={views.length > 1 ? `collection-view-${view.id}` : undefined}
+        initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
         className="mt-6 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-stretch lg:gap-8"
       >
-        <div className="lg:sticky lg:top-24">
+        <div className="min-w-0 lg:sticky lg:top-24">
           <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search
@@ -350,7 +372,10 @@ export function CollectionScreen({
           <AnimatedList
             items={visibleRecords}
             getKey={(entry) => entry.id}
-            className="mt-4 flex flex-col gap-1 rounded-3xl bg-muted p-2"
+            className={cn(
+              "mt-4 flex flex-col gap-1 rounded-3xl bg-muted p-2",
+              visibleRecords.length === 0 && "hidden",
+            )}
           >
             {(entry) => {
               const state = contentState(entry)
@@ -359,7 +384,7 @@ export function CollectionScreen({
               return (
                 <RecordRow
                   title={view.title(current.values[entry.id]) || `Untitled ${view.singular}`}
-                  meta={extra ? `${contentStateLabel(state)} · ${extra}` : contentStateLabel(state)}
+                  extra={extra}
                   state={state}
                   dirty={!isSameValues(current.values[entry.id], current.saved[entry.id])}
                   selected={entry.id === record.id}
@@ -370,9 +395,26 @@ export function CollectionScreen({
           </AnimatedList>
 
           {visibleRecords.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed px-4 py-6 text-center text-sm text-pretty text-muted-foreground">
-              Nothing matches that search.
-            </p>
+            <EmptyState
+              icon={SearchX}
+              tone="info"
+              title="Nothing matches that search"
+              description="Try a different word, or clear the search and filter."
+              className="mt-4"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("")
+                    setFilterValue("all")
+                  }}
+                >
+                  Clear search and filter
+                </Button>
+              }
+            />
           ) : null}
         </div>
 
@@ -392,7 +434,7 @@ export function CollectionScreen({
             }
           />
         </div>
-      </div>
+      </motion.div>
     </div>
   )
 }

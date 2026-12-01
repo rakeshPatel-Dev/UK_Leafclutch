@@ -25,11 +25,11 @@ export type ActivityEntry = {
 }
 
 export const stats = [
-  { label: "Awaiting review", value: 5, note: "Oldest 2 days" },
-  { label: "New enquiries", value: 5, note: "2 unassigned" },
-  { label: "Approvals expiring", value: 2, note: "Within 14 days" },
-  { label: "Published, 30 days", value: 7, note: "Last 2 days ago" },
-]
+  { id: "review", label: "Awaiting review", value: 5, note: "Oldest 2 days" },
+  { id: "enquiries", label: "New enquiries", value: 5, note: "2 unassigned" },
+  { id: "approvals", label: "Approvals expiring", value: 2, note: "Within 14 days" },
+  { id: "published", label: "Published, 30 days", value: 7, note: "Last 2 days ago" },
+] as const
 
 export const awaitingReview: ReviewItem[] = [
   {
