@@ -51,13 +51,13 @@ export const navGroups: NavGroup[] = [
     label: "Operations",
     items: [
       { title: "Enquiries", href: "/enquiries", icon: Inbox, roles: admins },
-      { title: "Legal pages", href: "/legal", icon: Scale, roles: admins },
+      { title: "Legal pages", href: "/legal", icon: Scale, roles: everyone },
     ],
   },
   {
     label: "Administration",
     items: [
-      { title: "Site settings", href: "/settings", icon: Settings2, roles: admins },
+      { title: "Site settings", href: "/settings", icon: Settings2, roles: everyone },
       { title: "Users", href: "/users", icon: Users, roles: admins },
       { title: "Audit log", href: "/audit", icon: ScrollText, roles: admins },
     ],

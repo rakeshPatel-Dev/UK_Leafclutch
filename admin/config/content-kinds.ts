@@ -11,7 +11,6 @@ export type ContentKindDefinition = {
 }
 
 const everyone: readonly StaffRole[] = ["admin", "editor"]
-const admins: readonly StaffRole[] = ["admin"]
 
 export const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   landing_page: {
@@ -35,7 +34,7 @@ export const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition
     label: "Legal page",
     plural: "Legal pages",
     route: "/legal",
-    roles: admins,
+    roles: everyone,
     description: "Privacy, cookies, terms or accessibility.",
   },
   service_group: {
@@ -91,7 +90,7 @@ export const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition
     label: "Site settings",
     plural: "Site settings",
     route: "/settings",
-    roles: admins,
+    roles: everyone,
     description: "Company, contact, footer and SEO defaults.",
   },
 }
