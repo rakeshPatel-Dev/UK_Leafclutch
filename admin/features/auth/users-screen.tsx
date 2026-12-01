@@ -138,7 +138,7 @@ export function UsersScreen() {
         }
         actions={
           view === "staff" ? (
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
                 Discard
               </Button>

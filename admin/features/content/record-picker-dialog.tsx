@@ -160,7 +160,7 @@ function PickerBody({
               )}
             >
               All
-              <span className="text-xs tabular-nums opacity-70">{searched.length}</span>
+              <span className="text-sm tabular-nums opacity-70">{searched.length}</span>
             </button>
             {groups.map((entry) => (
               <button
@@ -176,7 +176,7 @@ function PickerBody({
                 )}
               >
                 {entry.label}
-                <span className="text-xs tabular-nums opacity-70">{entry.count}</span>
+                <span className="text-sm tabular-nums opacity-70">{entry.count}</span>
               </button>
             ))}
           </div>

@@ -81,9 +81,10 @@ export function SettingsScreen() {
         title={activeTab.title}
         description={activeTab.description}
         badge="Published"
+        badgeTone="success"
         meta="Updated by Susan · Yesterday"
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" disabled={!dirty[active]} onClick={discard}>
               Discard
             </Button>
@@ -95,7 +96,7 @@ export function SettingsScreen() {
       />
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
-        <div className="lg:sticky lg:top-24">
+        <div className="min-w-0 lg:sticky lg:top-24">
           <div className="overflow-x-auto pb-1 lg:overflow-visible lg:pb-0">
             <div
               role="tablist"
@@ -125,7 +126,7 @@ export function SettingsScreen() {
                       className={cn(
                         "relative rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
                         selected
-                          ? "text-foreground"
+                          ? "text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -152,24 +153,24 @@ export function SettingsScreen() {
         </div>
 
         <div className="min-w-0">
-          {SETTINGS_TABS.map((tab) => (
-            <div
-              key={tab.id}
-              id={`settings-panel-${tab.id}`}
-              role="tabpanel"
-              aria-labelledby={`settings-tab-${tab.id}`}
-              tabIndex={0}
-              hidden={active !== tab.id}
-              className="outline-none"
-            >
-              <FieldGroupForm
-                groups={tab.groups}
-                values={values[tab.id]}
-                idPrefix={`settings-${tab.id}`}
-                onChange={(next) => setValues((current) => ({ ...current, [tab.id]: next }))}
-              />
-            </div>
-          ))}
+          <motion.div
+            key={active}
+            role="tabpanel"
+            id={`settings-panel-${active}`}
+            aria-labelledby={`settings-tab-${active}`}
+            tabIndex={0}
+            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
+            className="outline-none"
+          >
+            <FieldGroupForm
+              groups={activeTab.groups}
+              values={values[active]}
+              idPrefix={`settings-${active}`}
+              onChange={(next) => setValues((current) => ({ ...current, [active]: next }))}
+            />
+          </motion.div>
         </div>
       </div>
     </div>

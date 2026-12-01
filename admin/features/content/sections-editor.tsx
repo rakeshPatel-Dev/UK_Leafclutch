@@ -100,9 +100,16 @@ export function SectionsEditor() {
               ? "Draft"
               : "Published"
         }
+        badgeTone={
+          activeMeta.status === "in_review"
+            ? "warning"
+            : activeMeta.status === "draft"
+              ? "neutral"
+              : "success"
+        }
         meta={`Revision ${activeMeta.revision} · ${activeMeta.updatedBy} · ${activeMeta.updatedAt}`}
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -119,7 +126,7 @@ export function SectionsEditor() {
       />
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
-        <div className="lg:sticky lg:top-24">
+        <div className="min-w-0 lg:sticky lg:top-24">
           <div className="overflow-x-auto pb-1 lg:overflow-visible lg:pb-0">
             <div
               role="tablist"
@@ -149,7 +156,7 @@ export function SectionsEditor() {
                       className={cn(
                         "relative rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
                         selected
-                          ? "text-foreground"
+                          ? "text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -178,24 +185,24 @@ export function SectionsEditor() {
         </div>
 
         <div className="min-w-0">
-          {SECTION_KEYS.map((key) => (
-            <div
-              key={key}
-              id={`section-panel-${key}`}
-              role="tabpanel"
-              aria-labelledby={`section-tab-${key}`}
-              tabIndex={0}
-              hidden={active !== key}
-              className="outline-none"
-            >
-              <FieldGroupForm
-                groups={SECTION_DEFINITIONS[key].groups}
-                values={values[key]}
-                idPrefix={`section-${key}`}
-                onChange={(next) => setValues((current) => ({ ...current, [key]: next }))}
-              />
-            </div>
-          ))}
+          <motion.div
+            key={active}
+            role="tabpanel"
+            id={`section-panel-${active}`}
+            aria-labelledby={`section-tab-${active}`}
+            tabIndex={0}
+            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
+            className="outline-none"
+          >
+            <FieldGroupForm
+              groups={activeDefinition.groups}
+              values={values[active]}
+              idPrefix={`section-${active}`}
+              onChange={(next) => setValues((current) => ({ ...current, [active]: next }))}
+            />
+          </motion.div>
         </div>
       </div>
     </div>

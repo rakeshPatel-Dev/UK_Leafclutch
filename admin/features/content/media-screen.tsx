@@ -114,7 +114,7 @@ export function MediaScreen() {
         description="Every image and document the site can use, and who uploaded it."
         meta={`${records.length} files · ${publicCount} public`}
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
               Discard
             </Button>

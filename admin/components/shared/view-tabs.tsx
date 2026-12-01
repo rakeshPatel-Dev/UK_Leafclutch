@@ -60,7 +60,9 @@ export function ViewTabs({
               onKeyDown={handleKeyDown}
               className={cn(
                 "relative rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                selected
+                  ? "text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {selected ? <TabIndicator layoutId="view-tab-pill" /> : null}

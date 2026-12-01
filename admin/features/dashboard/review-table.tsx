@@ -85,7 +85,7 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                   <span
                     className={cn(
                       "ml-2 text-sm tabular-nums",
-                      selected ? "text-muted-foreground" : "text-muted-foreground/70",
+                      selected ? "text-muted-foreground" : "text-muted-foreground/80",
                     )}
                   >
                     {count}
