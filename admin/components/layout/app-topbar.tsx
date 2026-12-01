@@ -1,6 +1,7 @@
 "use client"
 
 import { usePathname } from "next/navigation"
+import { CommandSearch } from "@/components/layout/command-search"
 import { UserMenu } from "@/components/layout/user-menu"
 import {
   Breadcrumb,
@@ -43,6 +44,7 @@ export function AppTopbar() {
         </BreadcrumbList>
       </Breadcrumb>
       <div className="ml-auto flex items-center gap-2">
+        <CommandSearch />
         <UserMenu />
       </div>
     </header>
