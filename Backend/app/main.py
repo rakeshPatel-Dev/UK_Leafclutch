@@ -1,0 +1,40 @@
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.routes.admin_approvals import router as admin_approvals_router
+from app.api.routes.admin_audit import router as admin_audit_router
+from app.api.routes.admin_content import router as admin_content_router
+from app.api.routes.admin_enquiries import router as admin_enquiries_router
+from app.api.routes.admin_media import router as admin_media_router
+from app.api.routes.admin_users import router as admin_users_router
+from app.api.routes.auth import router as auth_router
+from app.api.routes.enquiries import router as enquiries_router
+from app.api.routes.health import router as health_router
+from app.api.routes.public_content import router as public_content_router
+from app.core.errors import (
+    APIError,
+    api_error_handler,
+    http_error_handler,
+    validation_error_handler,
+)
+from app.core.middleware import request_context_middleware
+from app.core.observability import init_sentry
+
+init_sentry()
+
+app = FastAPI(title="Leafclutch UK backend", docs_url=None, redoc_url=None, openapi_url=None)
+app.middleware("http")(request_context_middleware)
+app.add_exception_handler(APIError, api_error_handler)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.add_exception_handler(StarletteHTTPException, http_error_handler)
+app.include_router(health_router)
+app.include_router(public_content_router)
+app.include_router(enquiries_router)
+app.include_router(auth_router)
+app.include_router(admin_users_router)
+app.include_router(admin_enquiries_router)
+app.include_router(admin_content_router)
+app.include_router(admin_approvals_router)
+app.include_router(admin_media_router)
+app.include_router(admin_audit_router)
