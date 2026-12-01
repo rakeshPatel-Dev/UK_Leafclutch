@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeft, Eye, EyeOff, LoaderCircle } from "lucide-react"
+import { Eye, EyeOff, LoaderCircle } from "lucide-react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useState, type FormEvent } from "react"
@@ -8,16 +8,28 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { OtpInput } from "@/features/auth/otp-input"
+import { MfaForm } from "@/features/auth/mfa-form"
 
-type Step = "credentials" | "mfa"
+type Step = "credentials" | "mfa" | "enrol" | "request"
 
-function blankCode(): string[] {
-  return Array(6).fill("")
+type AuthResponse = {
+  step?: "done" | "mfa" | "enrol"
+  email?: string
+  qrCode?: string
+  secret?: string
+  error?: { message?: string }
 }
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
+const REASON_MESSAGES: Record<string, string> = {
+  expired: "Your session expired. Sign in again.",
+  idle: "You were signed out after 12 hours of inactivity.",
+  mfa: "Enter your authenticator code to finish signing in.",
+  forbidden: "You do not have access to that area.",
+  confirm: "That confirmation link is no longer valid.",
+}
+
+function safeNext(value: string | undefined): string {
+  return value?.startsWith("/") && !value.startsWith("//") ? value : "/"
 }
 
 function BrandLockup() {
@@ -35,15 +47,71 @@ function BrandLockup() {
   )
 }
 
-export function SignInScreen() {
+async function postAuth(path: string, body?: unknown): Promise<AuthResponse> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  const data = (await response.json().catch(() => null)) as AuthResponse | null
+
+  if (!response.ok) {
+    throw new Error(data?.error?.message ?? "Something went wrong. Try again.")
+  }
+
+  return data ?? {}
+}
+
+type SignInScreenProps = {
+  reason?: string
+  next?: string
+  configured: boolean
+  preview: boolean
+}
+
+export function SignInScreen({ reason, next, configured, preview }: SignInScreenProps) {
   const router = useRouter()
+  const nextPath = safeNext(next)
   const [step, setStep] = useState<Step>("credentials")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [code, setCode] = useState<string[]>(blankCode)
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [enrolment, setEnrolment] = useState<{ qrCode: string; secret: string } | null>(null)
+  const [requestSent, setRequestSent] = useState(false)
+  const [error, setError] = useState<string | null>(
+    reason ? (REASON_MESSAGES[reason] ?? null) : null,
+  )
   const [pending, setPending] = useState(false)
+
+  function finish() {
+    setPassword("")
+    setEnrolment(null)
+    router.replace(nextPath)
+    router.refresh()
+  }
+
+  async function startEnrol() {
+    const data = await postAuth("/api/auth/mfa/enrol")
+
+    if (data.step === "mfa") {
+      setStep("mfa")
+      return
+    }
+
+    if (data.step === "done") {
+      finish()
+      return
+    }
+
+    if (data.qrCode && data.secret) {
+      setEnrolment({ qrCode: data.qrCode, secret: data.secret })
+      setStep("enrol")
+      return
+    }
+
+    setError("The authenticator could not be set up. Try again.")
+  }
 
   async function handleCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -61,41 +129,104 @@ export function SignInScreen() {
 
     setError(null)
     setPending(true)
-    await wait(700)
-    setPending(false)
-    setStep("mfa")
+
+    try {
+      const data = await postAuth("/api/auth/sign-in", { email: address, password })
+
+      if (data.step === "done") {
+        finish()
+        return
+      }
+      if (data.step === "mfa") {
+        setStep("mfa")
+        return
+      }
+
+      await startEnrol()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Sign-in failed. Try again.")
+    } finally {
+      setPending(false)
+    }
   }
 
-  async function verify(value: string) {
-    if (pending) return
-
-    if (!/^\d{6}$/.test(value)) {
+  async function verify(code: string) {
+    if (!/^\d{6}$/.test(code)) {
       setError("Enter all six digits from your authenticator app.")
       return
     }
 
     setError(null)
     setPending(true)
-    await wait(700)
-    setPending(false)
-    setEmail("")
-    setPassword("")
-    setCode(blankCode())
-    setShowPassword(false)
-    setStep("credentials")
-    router.push("/")
+
+    try {
+      const data = await postAuth("/api/auth/mfa/verify", { code })
+
+      if (data.step === "enrol") {
+        await startEnrol()
+        return
+      }
+
+      finish()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "That code was not accepted.")
+    } finally {
+      setPending(false)
+    }
   }
 
-  function handleCode(event: FormEvent<HTMLFormElement>) {
+  async function handleRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void verify(code.join(""))
+    if (pending) return
+
+    const address = email.trim()
+    if (!address.includes("@")) {
+      setError("Enter a valid email address.")
+      return
+    }
+
+    setError(null)
+    setPending(true)
+
+    try {
+      await postAuth("/api/auth/reset-password/request", { email: address })
+      setRequestSent(true)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The request failed. Try again.")
+    } finally {
+      setPending(false)
+    }
   }
 
-  function back() {
+  async function previewSignIn() {
+    if (pending) return
+
+    setError(null)
+    setPending(true)
+
+    try {
+      await postAuth("/api/auth/preview")
+      finish()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Preview access failed.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  function backToSignIn() {
     setStep("credentials")
-    setCode(blankCode())
+    setRequestSent(false)
+    setEnrolment(null)
     setError(null)
   }
+
+  const heading =
+    step === "request"
+      ? "Reset your password"
+      : step === "mfa" || step === "enrol"
+        ? "Two-step verification"
+        : "Sign in"
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
@@ -138,172 +269,249 @@ export function SignInScreen() {
 
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl leading-tight font-semibold tracking-[-0.03em] sm:text-[28px]">
-              {step === "credentials" ? "Sign in" : "Two-step verification"}
+              {heading}
             </h1>
-            <Badge
-              variant="outline"
-              className="hidden border-dashed text-muted-foreground sm:inline-flex"
-            >
-              Preview
+            <Badge variant="outline" className="border-dashed text-muted-foreground">
+              Staff only
             </Badge>
           </div>
-          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-            {step === "credentials" ? (
-              "Use your Leafclutch staff account."
-            ) : (
-              <>
-                Enter the six-digit code from your authenticator app for{" "}
-                <span className="font-medium text-foreground">{email.trim()}</span>.
-              </>
-            )}
-          </p>
 
           {step === "credentials" ? (
-            <form
-              noValidate
-              aria-busy={pending}
-              onSubmit={handleCredentials}
-              className="mt-8 flex flex-col gap-5"
-            >
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  autoFocus
-                  value={email}
-                  aria-describedby={error ? "sign-in-error" : undefined}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </div>
-
-              <div className="grid gap-2">
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    className="pr-12"
-                    value={password}
-                    aria-describedby={error ? "sign-in-error" : undefined}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((current) => !current)}
-                    className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                  >
-                    {showPassword ? (
-                      <EyeOff aria-hidden="true" className="size-4" />
-                    ) : (
-                      <Eye aria-hidden="true" className="size-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {error ? (
-                <p
-                  id="sign-in-error"
-                  role="alert"
-                  className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-                >
-                  {error}
-                </p>
-              ) : null}
-
-              <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                {pending ? (
-                  <>
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                    />
-                    Signing in…
-                  </>
-                ) : (
-                  "Continue"
-                )}
-              </Button>
-
-              <p className="text-sm text-pretty text-muted-foreground">
-                Forgotten your password? Ask an administrator to reset it.
+            <>
+              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+                Use your Leafclutch staff account.
               </p>
-            </form>
-          ) : (
-            <form
-              noValidate
-              aria-busy={pending}
-              onSubmit={handleCode}
-              className="mt-8 flex flex-col gap-6"
-            >
-              <div className="grid gap-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium">Authenticator code</p>
-                  <p className="text-sm text-muted-foreground">6 digits</p>
+
+              <form
+                noValidate
+                aria-busy={pending}
+                onSubmit={handleCredentials}
+                className="mt-8 flex flex-col gap-5"
+              >
+                <div className="grid gap-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    autoFocus
+                    value={email}
+                    aria-describedby={error ? "sign-in-error" : undefined}
+                    onChange={(event) => {
+                      setEmail(event.target.value)
+                      setError(null)
+                    }}
+                  />
                 </div>
-                <OtpInput
-                  value={code}
-                  onChange={(next) => {
-                    setCode(next)
+
+                <div className="grid gap-2">
+                  <Label htmlFor="password">Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      className="pr-12"
+                      value={password}
+                      aria-describedby={error ? "sign-in-error" : undefined}
+                      onChange={(event) => {
+                        setPassword(event.target.value)
+                        setError(null)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword((current) => !current)}
+                      className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                    >
+                      {showPassword ? (
+                        <EyeOff aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Eye aria-hidden="true" className="size-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {error ? (
+                  <p
+                    id="sign-in-error"
+                    role="alert"
+                    className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+                  >
+                    {error}
+                  </p>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="w-full"
+                  disabled={pending || !configured}
+                >
+                  {pending ? (
+                    <>
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                      />
+                      Signing in…
+                    </>
+                  ) : (
+                    "Continue"
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => {
+                    setStep("request")
                     setError(null)
                   }}
-                  onComplete={verify}
-                  disabled={pending}
-                  invalid={Boolean(error)}
-                  describedBy={error ? "sign-in-error" : undefined}
-                />
-                <p className="text-sm text-pretty text-muted-foreground">
-                  Open your authenticator app and enter the current code.
-                </p>
-              </div>
-
-              {error ? (
-                <p
-                  id="sign-in-error"
-                  role="alert"
-                  className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+                  disabled={!configured}
                 >
-                  {error}
-                </p>
-              ) : null}
+                  Forgotten your password?
+                </Button>
+              </form>
+            </>
+          ) : null}
 
-              <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                {pending ? (
-                  <>
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 animate-spin motion-reduce:animate-none"
+          {step === "mfa" ? (
+            <>
+              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+                Enter the six-digit code from your authenticator app.
+              </p>
+              <MfaForm
+                email={email.trim()}
+                busy={pending}
+                error={error}
+                onSubmit={verify}
+                onBack={backToSignIn}
+              />
+            </>
+          ) : null}
+
+          {step === "enrol" && enrolment ? (
+            <>
+              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+                Set up two-step verification before opening the panel.
+              </p>
+              <MfaForm
+                qrCode={enrolment.qrCode}
+                secret={enrolment.secret}
+                busy={pending}
+                error={error}
+                onSubmit={verify}
+                onBack={backToSignIn}
+              />
+            </>
+          ) : null}
+
+          {step === "request" ? (
+            <>
+              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+                We will email a reset link if the address belongs to a staff account.
+              </p>
+
+              {requestSent ? (
+                <div className="mt-8 flex flex-col gap-5">
+                  <p
+                    role="status"
+                    className="rounded-2xl bg-muted px-4 py-3 text-sm text-pretty text-muted-foreground"
+                  >
+                    Check your inbox. The link expires after one hour.
+                  </p>
+                  <Button type="button" size="lg" className="w-full" onClick={backToSignIn}>
+                    Back to sign in
+                  </Button>
+                </div>
+              ) : (
+                <form
+                  noValidate
+                  aria-busy={pending}
+                  onSubmit={handleRequest}
+                  className="mt-8 flex flex-col gap-5"
+                >
+                  <div className="grid gap-2">
+                    <Label htmlFor="reset-email">Email</Label>
+                    <Input
+                      id="reset-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      autoFocus
+                      value={email}
+                      aria-describedby={error ? "sign-in-error" : undefined}
+                      onChange={(event) => {
+                        setEmail(event.target.value)
+                        setError(null)
+                      }}
                     />
-                    Verifying…
-                  </>
-                ) : (
-                  "Verify and sign in"
-                )}
-              </Button>
+                  </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                onClick={back}
-                disabled={pending}
-              >
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                Use a different account
-              </Button>
-            </form>
+                  {error ? (
+                    <p
+                      id="sign-in-error"
+                      role="alert"
+                      className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+                    >
+                      {error}
+                    </p>
+                  ) : null}
+
+                  <Button type="submit" size="lg" className="w-full" disabled={pending}>
+                    {pending ? (
+                      <>
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 animate-spin motion-reduce:animate-none"
+                        />
+                        Sending…
+                      </>
+                    ) : (
+                      "Send reset link"
+                    )}
+                  </Button>
+
+                  <Button type="button" variant="ghost" className="w-full" onClick={backToSignIn}>
+                    Back to sign in
+                  </Button>
+                </form>
+              )}
+            </>
+          ) : null}
+
+          {!configured ? (
+            <div className="mt-8 rounded-2xl border border-dashed bg-muted/30 p-4">
+              <p className="text-sm font-medium">Authentication is not configured</p>
+              <p className="mt-1 text-sm text-pretty text-muted-foreground">
+                Set <code className="font-mono">SUPABASE_URL</code> and{" "}
+                <code className="font-mono">SUPABASE_PUBLISHABLE_KEY</code> on the server.
+              </p>
+              {preview ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-4 h-auto w-full py-3 whitespace-normal"
+                  onClick={previewSignIn}
+                  disabled={pending}
+                >
+                  Preview the panel with sample data
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mt-8 border-t pt-5 text-sm text-pretty text-muted-foreground">
+              Every staff account uses two-step verification. Sign-ins are recorded in the audit
+              log.
+            </p>
           )}
-
-          <p className="mt-8 border-t pt-5 text-sm text-pretty text-muted-foreground">
-            Authentication is not connected yet. Any details open the dashboard.
-          </p>
         </section>
       </div>
     </main>
