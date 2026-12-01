@@ -1,7 +1,7 @@
 /**
  * Convenience aliases over the generated contract types.
  *
- * `schema.d.ts` is generated from `docs/backend-openapi.yaml`; never edit it by
+ * `schema.d.ts` is generated from `Backend/docs/openapi.yaml`; never edit it by
  * hand. Regenerate with `npm run types:api` after the contract changes.
  */
 

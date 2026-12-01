@@ -55,20 +55,20 @@ Run from `admin/`.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` / `npm run lint:fix` | ESLint |
 | `npm run format` / `npm run format:check` | Prettier (Tailwind class sorting included) |
-| `npm run types:api` | Regenerate `lib/api/schema.d.ts` from `docs/backend-openapi.yaml`. |
+| `npm run types:api` | Regenerate `lib/api/schema.d.ts` from `Backend/docs/openapi.yaml`. |
 | `npm run test` / `npm run test:watch` | Vitest (jsdom) |
 | `npm run e2e` / `npm run e2e:ui` | Playwright; starts `next dev` automatically |
 | `npx shadcn@latest add <name>` | Add a shadcn component |
 | `npx playwright install chromium` | Only if the browser is missing |
 
-There are **no test cases yet, by design** — the suites are scaffolded but empty until there is real behaviour to test. Both configs stay in place and both commands exit clean with zero tests (`passWithNoTests`).
+The suites are scaffolded with specs for the signed session cookie, role mapping and API error copy. Screen and integration specs arrive with the API transport; both commands still exit clean with zero tests when none match (`passWithNoTests`).
 
 ## Code style
 
 **Naming and layout**
 
 - Files: kebab-case (`button.tsx`, `admin-panel-...`). Components: PascalCase. Functions and variables: camelCase. Hooks: `useSomething` in `hooks/` or the owning feature. Types: PascalCase, no `I` prefix.
-- Feature-first: domain code lives in `features/<domain>/` (`auth`, `enquiries`, `policies`, `products`, `projects`, `services`). Generic primitives in `components/ui/` (shadcn, owned by the repo). App shell in `components/layout/`, cross-feature bits in `components/shared/`, API/auth/permission plumbing in `lib/`, constants in `config/`.
+- Feature-first: domain code lives in `features/<domain>/` (`auth`, `content`, `dashboard`, `enquiries`, `faqs`, `policies`, `projects`, `proof`, `services`, `settings`). Generic primitives in `components/ui/` (shadcn, owned by the repo). App shell in `components/layout/`, cross-feature bits in `components/shared/`, API/auth/permission plumbing in `lib/`, constants in `config/`.
 - Import through the `@/*` alias. Prefer named exports; default export only for Next.js pages, layouts and route files.
 
 **Patterns**
@@ -82,13 +82,15 @@ There are **no test cases yet, by design** — the suites are scaffolded but emp
 - Cards are for grouped data or a control surface that needs containment — a table, a summary panel. Open lists use headings, rules and whitespace instead of another card, and cards are never nested.
 - Motion: `framer-motion` for continuity and feedback only — the page entrance, the sliding nav pill and the sliding filter pill. Keep routine transitions at 150–250ms, never animate hover movement, and honour `useReducedMotion`.
 - Editors: a page made of sibling sections uses pill subtabs with a sliding indicator. On desktop the tabs sit in a vertical rail on the left and the form fills the right; below `lg` they collapse to a horizontal scroll strip. Each section owns one form and carries `Save changes` and `Discard` at the top. Unsaved markers must never reflow the tab — use an absolutely positioned bar or a reserved slot, not an inline dot. Forms are generated from the field registry through `features/content/field-renderer.tsx`; add a control there instead of hand-building a form per screen. `FieldGroupForm` responds to its own width, not the viewport: labels sit beside fields above 42rem and stack below, so a narrow side panel stays readable.
-- Contract first: `docs/backend-openapi.yaml` and `docs/api.md` are the source of truth. `docs/ui-field-reference.md` is historical and must not drive new fields. Regenerate `lib/api/schema.d.ts` with `npm run types:api` after a contract change, and mirror the wire field names in the registry. A section that renders records owned by another screen carries copy plus a `note` link to that screen, never a second copy of the records. Optional label/target pairs use the `action-link` control, which stores `{label, href}` or `null`.
+- Contract first: `Backend/docs/openapi.yaml` and `Backend/docs/api.md` are the source of truth; the admin repo keeps no copies. `docs/ui-field-reference.md` is historical and must not drive new fields. Regenerate `lib/api/schema.d.ts` with `npm run types:api` after a contract change, and mirror the wire field names in the registry. A section that renders records owned by another screen carries copy plus a `note` link to that screen, never a second copy of the records. Optional label/target pairs use the `action-link` control, which stores `{label, href}` or `null`.
 - Published state is never stored: derive it from the version pointers with `lib/content-state.ts` (`draft`, `in_review`, `published`, `unpublished_changes`). A collection screen is a pill-tabbed view with a filterable record rail beside the field-group card; reuse `FieldGroupForm` and the field registry rather than hand-building the editor.
 - Two-state fields use a switch, not a select — the `toggle` control stores one of two string values and renders an on/off switch with the current state as its label. Any field that points at records owned by another screen (services, projects, proof, media) carries an inline `Manage in …` link to that screen, navigating in the same tab; use the shared `SourceLink` rather than a bare anchor.
 - Cross-screen record pickers open the shared searchable, filterable dialog (`features/content/record-picker-dialog.tsx`) instead of expanding a long list inside the form. The dialog has a search field, group filter pills built from each record's `group`, checkbox rows with the current selection, and a footer count; single-record fields reuse it in single-select mode. Add filters by giving the record a `group` in the mock data, not by hand-building a picker.
 - Shell: the desktop sidebar is a floating `rounded-4xl` card inset from the viewport edge, not a full-height panel flush to the browser chrome. Keep the inset and radius when collapsed. In light mode the sidebar shares the page background (`--sidebar` maps to `--background`) instead of inverting to a dark panel; dark mode keeps the deeper surface.
 - Scrolling: the page scrollbar is hidden but its gutter stays reserved (`overflow-y: scroll` plus `scrollbar-gutter: stable` and transparent scrollbar colours), so moving between short and long pages never shifts content sideways. Inner scroll areas keep visible scrollbars.
-- Auth is a preview until the BFF lands: `/login` fakes email/password and a six-digit authenticator step, and sign-out returns there. There is no session cookie or route protection, so every route is reachable directly.
+- Auth is BFF-owned and implemented in `app/api/auth/`, `lib/auth/` and `proxy.ts`: `/login` signs in through Supabase, enrols or verifies TOTP, calls `POST /auth/session` at `aal2`, and sets a signed HttpOnly cookie containing only `{sub, aal, exp}`. `/auth/confirm` and `/admin/reset-password` exchange the Supabase code server-side. `/admin/accept-invite` moves the raw token into an HttpOnly cookie before the page renders. FastAPI accepts only a Bearer JWT for staff requests, with the secret-protected `/auth/audit` call as the sole BFF exception, and exposes no login, MFA, logout or password-reset endpoint.
+- The role always comes from `GET /auth/me`; never add a role to the cookie and never treat a hidden link as permission. `requireRole` guards admin-only pages, and the backend remains the authority.
+- `AUTH_PREVIEW=1` is a local-only preview for a checkout without Supabase credentials. It is ignored in production and whenever Supabase is configured; never use it to claim real authentication works. No Supabase key is ever prefixed `NEXT_PUBLIC_`, and no browser Supabase client is created.
 - Brand palette: sampled from the logo in `assests/` — navy `#020e3f` (wordmark), deep navy `#010d4d` (emblem field) and electric green `#02e502` (leaf). They live as `--brand-navy`, `--brand-navy-deep` and `--brand-green`, with `--brand` and `--brand-accent` as aliases. The interface itself is neutral, like a normal SaaS product: greys with a faint navy undertone carry surfaces, text, borders and hover states. Brand colour is reserved for the logo, the primary action and small accents (the active nav icon, text selection). Never paint large areas navy or green, and never use green behind white text. The UI uses the derived logo files in `public/brand/` (`leafclutch.png` and `emblem.png`), cropped from the transparent lockup in `assests/`; reuse those rather than drawing a new mark.
 - Rich text only for legal pages and long prose. Everything else is plain text, a link, an image or a list.
 - Accessibility is a requirement, not a polish step: every input labelled, visible focus, errors announced, WCAG 2.2 AA. No decorative animation; respect `prefers-reduced-motion`.
@@ -97,6 +99,7 @@ There are **no test cases yet, by design** — the suites are scaffolded but emp
 **Avoid**
 
 - `any`, `@ts-ignore`, `eslint-disable` used to silence a real error, and `as` casts to force types through.
+- Native `<select>` elements — use the shadcn `Select` in `components/ui/select.tsx` so the menu, focus and keyboard behaviour match the rest of the app.
 - Hand-formatting code or reordering Tailwind classes — Prettier does both.
 - Building a bespoke form for every screen before the generic form renderer exists; if the renderer is slower than hand-building, hand-build and keep the API.
 - Importing public-site components (animation, heavy scripts). Share design tokens and a few base components only.

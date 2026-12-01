@@ -2,7 +2,7 @@
 
 *Leafclutch UK — public and admin endpoints, 27 November 2026*
 
-> Status: reference snapshot, 27 November 2026. `docs/backend-openapi.yaml` and `docs/api.md` are authoritative; use this file for the field tables, not for contract decisions.
+> Status: reference snapshot, 27 November 2026. `Backend/docs/openapi.yaml` and `Backend/docs/api.md` are authoritative; use this file for the field tables, not for contract decisions.
 
 ## Contents
 

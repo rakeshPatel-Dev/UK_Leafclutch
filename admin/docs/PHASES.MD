@@ -29,16 +29,26 @@ The admin panel will be developed and deployed independently from the public web
 
 **Objective:** Establish secure administrative access and permission management.
 
-- [x] Implement the login interface (preview at `/login`; BFF integration pending).
-- [ ] Integrate authentication with the backend.
-- [ ] Handle session persistence and expiration.
-- [ ] Implement protected application routes.
-- [ ] Support role-based access control (RBAC).
-- [ ] Handle unauthorized and expired sessions.
-- [ ] Implement logout functionality.
-- [ ] Ensure permissions are enforced by the backend.
+- [x] Implement the login interface.
+- [x] Integrate the BFF auth flow: Supabase password sign-in, TOTP to `aal2`, then `POST /auth/session` and `GET /auth/me`. Code complete; end-to-end verification needs the development Supabase project.
+- [x] Build the BFF routes for `/auth/confirm`, `/admin/reset-password` and `/admin/accept-invite`, including invite validation and acceptance.
+- [x] Handle session persistence and expiration: refresh the Supabase token in the proxy and enforce the 12-hour `idle_expires_at` boundary returned by `/auth/session` and `/auth/me`.
+- [x] Implement protected application routes and require an `aal2` admin session; keep `aal1` users on the TOTP challenge.
+- [x] Support role-based access control (RBAC) with the Admin/Editor matrix in `Backend/docs/api.md` §2.2; the sidebar and the admin-only pages filter on the role returned by `/auth/me`, and the backend remains the authority.
+- [x] Handle `401 invalid_token`, `401 session_idle`, `403 mfa_required` and `403 forbidden`; other documented `409` codes land with the screen that can produce them, and failures do not disclose whether an entity exists.
+- [x] Implement logout: clear both cookie sets and record `auth.sign_out` through `POST /auth/audit`.
+- [x] Ensure permissions are enforced by the backend; hidden UI controls are not a permission.
+- [x] Redact invite and recovery tokens from the URL, logs and analytics on the three BFF routes: the invite token moves into an HttpOnly cookie, recovery codes are exchanged server-side, and the token routes send `no-store` and `no-referrer`.
 
-**Deliverable:** A secure administrative authentication and access-control workflow.
+**Deliverable:** A secure administrative authentication and access-control workflow. The BFF owns sign-in, TOTP, invite acceptance, password reset and its own HttpOnly session cookie; FastAPI accepts only a Bearer JWT for staff requests, with the secret-protected `/auth/audit` call as the sole BFF exception.
+
+**Implementation notes:**
+
+- Server environment: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `BFF_SHARED_SECRET`, `BFF_SESSION_SECRET` (at least 32 characters), `API_ORIGIN` and `APP_BASE_URL`. No Supabase value is prefixed `NEXT_PUBLIC_`; no browser Supabase client exists.
+- The signed admin cookie carries only `{sub, aal, exp}`; the role and profile come from `GET /auth/me`. The Supabase tokens stay in the `@supabase/ssr` HttpOnly cookie set.
+- `AUTH_PREVIEW=1` is a local-only escape hatch for a checkout without Supabase credentials. It is ignored in production and whenever Supabase is configured; it must not be used as evidence that real sign-in works.
+- A new device enrols TOTP on first sign-in (`mfa.enroll` + challenge), and every later sign-in verifies an existing factor. An `aal1` session never receives the admin cookie.
+- The failed-sign-in throttle is process-local (`lib/auth/throttle.ts`); move it to a shared store before running more than one BFF instance.
 
 ## Phase 3: Dashboard and Application Layout
 
@@ -51,7 +61,8 @@ The admin panel will be developed and deployed independently from the public web
 - [x] Add relevant statistics and summary cards.
 - [x] Implement activity and recent-update sections.
 - [x] Establish reusable page layouts and navigation patterns.
-- [ ] Handle loading, empty and error states.
+- [x] Handle loading, empty and error states, including the contract's `401`, `403`, `409` and `503` responses. The dashboard group has a route loading skeleton and error boundary, search and list views have empty states, and `describeApiError` maps the documented statuses to staff copy. The 401/403 session paths still resolve through the proxy and `requireSessionUser`; 409/503 copy is ready for the screens when they start calling the API.
+- [ ] Replace the dashboard fixtures with a dashboard endpoint; the Phase 1 contract has no aggregate endpoint.
 
 **Deliverable:** A functional dashboard with consistent navigation and reusable interface components.
 
@@ -62,11 +73,11 @@ The admin panel will be developed and deployed independently from the public web
 Modules will be implemented according to the approved PRD.
 
 - [x] Services management.
-- [ ] Products and offerings management.
+- [ ] Products and offerings management (the API has a placeholder-only `products` collection under D-3; there is no public route or admin screen yet).
 - [x] Projects and portfolio management.
-- [ ] Blog and article management.
-- [ ] Careers and job application management.
-- [x] Policies and reports management.
+- [ ] Blog and article management (not in the Phase 1 contract).
+- [ ] Careers and job application management (not in the Phase 1 contract).
+- [x] Policies (legal pages) management; reports are not in the Phase 1 contract.
 - [x] General website content and settings.
 - [x] Media and asset management.
 
@@ -74,10 +85,10 @@ Common functionality where applicable:
 
 - Create, view, update and delete records.
 - Draft and published content states.
-- Search, filtering and pagination.
+- Search, filtering and cursor pagination (`next_cursor`; not wired).
 - Form validation.
-- Content previews.
-- Publishing and unpublishing workflows.
+- Content previews (`GET /admin/preview/{collection}/{id}`).
+- Publishing and unpublishing workflows, including the approval gates for projects, proof, legal pages and products.
 - Confirmation for destructive operations.
 
 **Deliverable:** Functional content-management modules integrated with the backend.
@@ -90,8 +101,8 @@ Common functionality where applicable:
 - [x] Enquiry status and categorization.
 - [x] Detailed enquiry views.
 - [x] Search and filtering.
-- [ ] Job application review workflows.
-- [ ] Relevant status updates and administrative actions.
+- [ ] Job application review workflows (not in the Phase 1 contract).
+- [ ] Relevant status updates and administrative actions (the screen updates locally; the API write is not wired).
 
 **Deliverable:** A centralized interface for managing website enquiries and operational workflows.
 
@@ -99,15 +110,16 @@ Common functionality where applicable:
 
 **Objective:** Improve the administrative experience and introduce additional capabilities where required.
 
-- [ ] Rich text editing.
-- [ ] Advanced media handling.
-- [ ] SEO metadata management.
-- [ ] Content preview workflows.
-- [x] Audit logs for important administrative actions.
+- [ ] Rich text editing (legal body is Markdown; the contract does not require a rich-text editor).
+- [ ] Advanced media handling: signed uploads, public/private visibility moves and `media_in_use` guards.
+- [ ] SEO metadata management (`seo_defaults` on site settings and legal pages).
+- [ ] Content preview workflows (`GET /admin/preview/{collection}/{id}`).
+- [x] Audit logs for important administrative actions (screen built; API not wired).
+- [x] Global command search: `Ctrl`/`⌘` + `K` in the header opens a palette over every screen, page section and settings tab the signed-in role can open, then navigates there.
 - [ ] Activity tracking.
 - [ ] Bulk operations where appropriate.
 - [ ] Additional reporting and analytics.
-- [ ] Content versioning where required.
+- [ ] Content versioning: immutable versions, rollback and the approval gates in `Backend/docs/api.md`.
 
 **Deliverable:** A more comprehensive administration platform with improved content workflows and operational visibility.
 
@@ -131,17 +143,31 @@ Common functionality where applicable:
 
 **Objective:** Prepare the admin panel for independent production deployment.
 
-- [ ] Configure production environment variables.
-- [ ] Configure the admin subdomain.
-- [ ] Set up the production build and deployment workflow.
-- [ ] Configure HTTPS and appropriate security headers.
-- [ ] Verify backend CORS and cookie configuration.
-- [ ] Configure error monitoring.
-- [ ] Verify production authentication and API connectivity.
-- [ ] Perform final smoke testing.
+- [ ] Configure the BFF environment server-side: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `BFF_SHARED_SECRET` and `API_ORIGIN`. Never add a `NEXT_PUBLIC_` Supabase key.
+- [ ] Register the exact Supabase redirect URLs for `/auth/confirm`, `/admin/reset-password` and `/admin/accept-invite`.
+- [ ] Configure the admin subdomain and the production build and deployment workflow.
+- [ ] Configure HTTPS and security headers: HSTS, no framing, no MIME sniffing and a strict referrer policy.
+- [ ] Verify cookie flags (`HttpOnly; Secure; SameSite=Lax; Path=/`, `__Host-` where practical) and that the admin session is issued only at `aal2`.
+- [ ] Verify CORS: the browser never calls FastAPI; the BFF calls it server-to-server with a Bearer token.
+- [ ] Configure error monitoring and uptime for the BFF and API.
+- [ ] Configure BFF sign-in and reset rate limits, and redact token routes from logs and analytics.
+- [ ] Verify production authentication, API connectivity and the contract's error handling.
+- [ ] Perform final smoke testing using the backend runbook in `Backend/docs/deployment.md` §10.
 - [ ] Document deployment and maintenance procedures.
 
 **Deliverable:** An independently deployed administrative application ready for production use.
+
+## Backend contract alignment (1 Dec 2026)
+
+The backend documents are authoritative. Read `Backend/docs/api.md` and `Backend/docs/openapi.yaml` before wiring a screen; `Backend/docs/deployment.md` is the BFF and operations handoff.
+
+- **Docs single source.** The admin repo keeps no copies of the backend contract or runbook. `lib/api/schema.d.ts` is generated from `Backend/docs/openapi.yaml` and committed, so the app still builds without the backend checkout.
+- **Checked against the code (1 Dec 2026).** The FastAPI routes, Pydantic models and enums were compared with the admin field registry, fixtures and generated types. Names, statuses and collections match; the remaining gaps are the integration items below, not wire-shape drift.
+
+- **Auth is BFF-owned.** The admin app must not create a browser Supabase client or call Supabase directly. For auth, FastAPI exposes only invite validation/acceptance, `/auth/session`, `/auth/me` and `/auth/audit`; it has no login, MFA, logout, password-reset or CSRF endpoint. The BFF sets two HttpOnly cookies and issues the admin session only at `aal2`.
+- **Admin API shape.** Content, media, enquiries, users, audit and preview routes require a Bearer JWT, `aal2` and the documented role. Lists use opaque cursor pagination with `next_cursor`; draft writes use `If-Match` or `expected_version_id`.
+- **Approval gates.** Projects and proof items need an active, unexpired approval for the exact version. Legal pages need approval by a different Admin; products need `approved_for_uk`. Publishing without the gate returns `409 approval_required` or `409 approval_expired`.
+- **Gaps for the admin app.** No dashboard aggregate endpoint exists, so the dashboard stays fixture-driven until the contract adds one. Products are placeholder-only under D-3; blog and careers are outside Phase 1. The screens do not yet call the API, upload media, publish, paginate or handle the contract's error codes.
 
 ---
 
@@ -165,4 +191,4 @@ The following principles will guide implementation throughout the project:
 - Module scope and implementation priorities will follow the approved project requirements.
 - Additional functionality will be introduced based on actual business needs rather than unnecessary complexity.
 
-**Status (30 Nov 2026):** Phase 1 is complete. Phase 2's login interface is built as a preview at `/login` — email and password, a six-digit authenticator step, and a sign-out that returns to the form — but it is not connected to Supabase or the BFF, so there is no session cookie or route protection yet. Phase 3's responsive shell, role-aware sidebar, header, account menu and dashboard are built with sample data; loading, empty and error states remain. The fixture-driven screens for sections, services, projects, proof, FAQs, legal pages, settings, media, enquiries, users and the audit log are built with local save and discard, search and filters. Products, blog and careers are not part of this panel. No screen calls the API yet, although the server-side transport, TanStack Query provider and generated OpenAPI types are in place. The publish workflow, previews, pagination, tests and real authentication are still pending.
+**Status (1 Dec 2026):** Phase 1 is complete. Phase 2's BFF authentication is built: Supabase password sign-in, first-time TOTP enrolment, `aal2` verification, `/auth/session` and `/auth/me`, the signed HttpOnly admin cookie, protected routes, role-aware navigation and admin-only page guards, invite acceptance, password reset, logout with `auth.sign_out`, and token redaction on the three callback routes. It has not been verified against a real Supabase project because this checkout has no credentials; `AUTH_PREVIEW=1` keeps the screens browsable locally without pretending to be real auth. Phase 3's responsive shell, role-aware sidebar, header, account menu and dashboard are built with sample data, with a route loading skeleton, an error boundary, empty states and contract-aware copy for `401`, `403`, `409` and `503`. The fixture-driven screens for sections, services, projects, proof, FAQs, legal pages, settings, media, enquiries, users and the audit log are built with local save and discard, search and filters. The header carries a `Ctrl`/`⌘` + `K` command search over pages, page sections, settings tabs and legal documents, filtered to the signed-in role's navigation. Products exist in the API as a placeholder-only collection under D-3; blog and careers are not in the Phase 1 contract. No content screen calls the API yet, although the server-side transport, TanStack Query provider and generated OpenAPI types are in place. The publish workflow, approvals, previews, cursor pagination and content-level error handling are still pending. The backend deployment and BFF handoff are documented in `Backend/docs/deployment.md`; nothing is deployed.

@@ -2,15 +2,17 @@
 
 Content management for the Leafclutch UK website.
 
-This is a separate, form-first Next.js application for the staff who edit the public site: page sections, services, projects, proof, FAQs, legal pages, site settings and media, plus enquiries, users and the audit log. It talks to FastAPI through a server-side BFF; the browser never receives a Supabase key.
+This is a separate, form-first Next.js application for the staff who edit the public site: page sections, services, projects, proof, FAQs, legal pages, site settings and media, plus enquiries, users and the audit log. It is designed to talk to FastAPI through a server-side BFF; the browser never receives a Supabase key.
 
 ## Current state
 
-The screens are built against the checked-in contract but are fixture-driven: save, discard, filters and status changes are local, and no screen calls the API yet.
+The screens are built against the checked-in contract but are still fixture-driven: save, discard, filters and status changes are local, and no content screen calls the API yet.
 
-- `/login` is a UI preview: email and password → six-digit authenticator code → dashboard. It is not connected to Supabase, and there is no session cookie or route protection.
+- Authentication is implemented in the BFF: Supabase password sign-in, first-time TOTP enrolment, `aal2` verification, `/auth/session`, `/auth/me`, a signed HttpOnly admin cookie, protected routes and role-aware navigation. It needs a configured Supabase project to run; this checkout has no credentials.
+- Set `AUTH_PREVIEW=1` in a local `.env.local` to browse the panel with sample data when Supabase is absent. It is ignored in production and whenever Supabase is configured.
 - Dashboard figures are sample data.
-- `Backend/` has no implementation yet; the contract in `docs/backend-openapi.yaml` and `docs/api.md` is the source of truth.
+- Loading skeletons, empty states, a 404 page and route error boundaries are in place. `describeApiError` turns the contract's `401`, `403`, `409` and `503` responses into staff copy with the right next action; live screens can use it as they start calling the API.
+- The backend contract in `Backend/docs/openapi.yaml` and `Backend/docs/api.md` is the source of truth. The BFF and deployment handoff is `Backend/docs/deployment.md`; nothing is deployed.
 - Brand logo files used by the UI live in `public/brand/`; the originals are in `assests/`.
 
 ## Stack
@@ -36,7 +38,7 @@ Open <http://localhost:3000>.
 | `npm run typecheck`                       | `tsc --noEmit`.                                     |
 | `npm run lint` / `npm run lint:fix`       | ESLint.                                             |
 | `npm run format` / `npm run format:check` | Prettier, including Tailwind class order.           |
-| `npm run test` / `npm run test:watch`     | Vitest (no specs yet).                              |
+| `npm run test` / `npm run test:watch`     | Vitest; auth cookie specs exist.                    |
 | `npm run e2e` / `npm run e2e:ui`          | Playwright (no specs yet).                          |
 | `npm run types:api`                       | Regenerate `lib/api/schema.d.ts` from the contract. |
 
@@ -45,13 +47,13 @@ Open <http://localhost:3000>.
 - `app/` — routes and layouts. The dashboard group is `app/(dashboard)`; sign-in is `app/login`.
 - `features/` — domain screens and editors, grouped by area.
 - `components/` — UI primitives (`ui/`), shell (`layout/`) and shared pieces.
-- `lib/` — API transport, auth placeholder, content state, mock data and types.
+- `lib/` — API transport, BFF auth and session helpers, content state, mock data and types.
 - `config/` — navigation and the field registry that drives the forms.
-- `docs/` — contract, deployment handoff and roadmap.
+- `docs/` — roadmap, frontend plan, PRD and historical reference snapshots.
 
 ## Documentation
 
 - `AGENTS.md` — conventions and boundaries for working in this app.
-- `docs/api.md` + `docs/backend-openapi.yaml` — the API contract.
-- `docs/DEPLOYMENT.MD` — Supabase and BFF handoff.
+- `Backend/docs/api.md` + `Backend/docs/openapi.yaml` — the API contract, shared with the backend; `lib/api/schema.d.ts` is generated from it.
+- `Backend/docs/deployment.md` — Supabase and BFF handoff.
 - `docs/PHASES.MD` — roadmap and current status.

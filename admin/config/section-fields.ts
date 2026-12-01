@@ -4,7 +4,7 @@ import type { SectionDefinition, TextField } from "@/lib/types/fields"
 /**
  * The ten fixed landing-page sections, in render order.
  *
- * Field names mirror the `SectionPayload` union in `docs/backend-openapi.yaml`.
+ * Field names mirror the `SectionPayload` union in `Backend/docs/openapi.yaml`.
  * Sections that render records from another screen (proof, services, projects,
  * testimonials, FAQs) only carry copy here; the records are edited where they
  * live, so there is no second copy to drift.

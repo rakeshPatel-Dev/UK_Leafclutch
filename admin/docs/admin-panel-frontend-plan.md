@@ -32,9 +32,9 @@ Based on the merged PRD (sections 5, 6, 7, 11, 13). Packages assume a Next.js + 
 | Proof (figures, testimonials, logos) | Yes | Yes (drafts only) |
 | FAQs | Yes | Yes (drafts only) |
 | Media | Yes | Yes |
-| Legal pages | Yes | No |
+| Legal pages | Yes | Yes (drafts only) |
 | Enquiries | Yes | No |
-| Site settings | Yes | No |
+| Site settings | Yes | Yes (drafts only) |
 | Users | Yes | No |
 | Audit log | Yes | No |
 
@@ -154,7 +154,7 @@ Generate a **typed API client from the OpenAPI spec** (for example with `openapi
 
 ---
 
-## 6. Status (30 Nov 2026)
+## 6. Status (1 Dec 2026)
 
 **Done**
 
@@ -163,18 +163,22 @@ Generate a **typed API client from the OpenAPI spec** (for example with `openapi
 - shadcn/ui initialised with the `base-nova` style, running on Base UI rather than Radix.
 - Responsive shell with a role-aware sidebar (admin and editor see different groups), header breadcrumb, account menu and a dashboard built from sample data.
 - Fixture-driven screens for page sections, services, projects, proof, FAQs, legal pages, site settings, media, enquiries, users and the audit log. Each screen has local save and discard, search and filters; nothing calls the API yet.
-- Login preview at `/login`: email and password, a six-digit authenticator step, show/hide password, inline errors, loading states and a fake sign-out. Real auth, session cookies and route protection wait on the BFF.
+- Login and BFF auth: Supabase password sign-in, first-time TOTP enrolment, `aal2` verification, `/auth/session`, `/auth/me`, show/hide password, six-digit auto-submit, inline errors, loading states and sign-out. The signed HttpOnly admin cookie carries only `{sub, aal, exp}`; `proxy.ts` protects every dashboard route and refreshes the Supabase token.
+- Callback routes: `/auth/confirm` exchanges the code server-side; `/admin/reset-password` handles the recovery code, the new password and the TOTP requirement; `/admin/accept-invite` moves the token into an HttpOnly cookie and validates it with FastAPI before showing the password form. Token routes send `no-store` and `no-referrer`.
+- Role-aware access: the sidebar filters on the role from `/auth/me`, and `requireRole` guards the Enquiries, Users and Audit pages. The backend remains the authority; hidden links are not a permission.
+- Backend contract read from `Backend/docs/openapi.yaml` and `Backend/docs/api.md`: the BFF owns sign-in, TOTP, invite acceptance, password reset and the HttpOnly session cookie; FastAPI accepts only a Bearer JWT for staff requests (plus the BFF-secret `/auth/audit` event), and admin routes require `aal2` and the role matrix.
 - Brand assets: the logo lockup and emblem are derived into `public/brand/`, and the favicon set plus web manifest are installed.
 - Design tokens: neutral surfaces with a faint navy undertone, Manrope, and brand navy/green used only for the logo, primary actions and small accents.
 
 **Deliberately skipped for now**
 
 - `date-fns`, `react-dropzone`, `dnd-kit`, `axe-core` — install when the feature that needs them starts.
-- Test specs — both suites are configured but empty until there is real behaviour to test.
+- Broader test coverage — the auth cookie and API error-copy specs exist; screen and integration specs arrive with the API transport.
 
 **Not started**
 
-- Real authentication: Supabase sign-in, TOTP enrolment, the BFF session cookie and route protection.
-- API integration: the server-side transport, TanStack Query provider and generated OpenAPI types are in place, but no screen queries the contract.
-- Publish workflow, previews, pagination, destructive confirmations and loading, empty and error states.
+- Supabase project verification for the auth flow. The code paths are in place but this checkout has no credentials, so only the local `AUTH_PREVIEW=1` path has been exercised.
+- API integration: the server-side transport, TanStack Query provider and generated OpenAPI types are in place, but no screen queries the contract. Draft writes must send `If-Match` or `expected_version_id`, lists use `next_cursor`, and the screens do not yet surface API errors from live requests; the shared loading, empty and error states are ready.
+- Publish workflow, approvals, previews, cursor pagination and destructive confirmations. Publishing projects, proof items, legal pages or products needs the approval gates in `Backend/docs/api.md`.
+- A products screen: the API has a placeholder-only `products` collection under D-3. Blog and careers are outside the Phase 1 contract.
 - Dashboard aggregates: the figures remain fixtures until a dashboard endpoint exists.
