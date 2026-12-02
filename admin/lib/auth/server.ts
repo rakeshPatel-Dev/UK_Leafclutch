@@ -2,6 +2,7 @@ import "server-only"
 
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { connection } from "next/server"
 import { cache } from "react"
 import { isApiError } from "@/lib/api/errors"
 import { apiRequest } from "@/lib/api/http"
@@ -98,6 +99,10 @@ export async function readSupabaseAccessToken(): Promise<string | null> {
  * not produce two requests. The backend remains the authority on role.
  */
 export const requireSessionUser = cache(async (): Promise<SessionUser> => {
+  // The Supabase client reads the clock, which Cache Components forbids while
+  // prerendering. Mark this render as request-time before any token work.
+  await connection()
+
   const admin = await readAdminSession()
 
   if (!admin) redirect("/api/auth/session-error?reason=expired")
