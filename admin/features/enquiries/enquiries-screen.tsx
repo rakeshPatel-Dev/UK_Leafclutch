@@ -16,8 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { addEnquiryNoteAction, saveEnquiry } from "@/lib/actions/enquiries"
 import type { EnquiryDetail, EnquiryStatus } from "@/lib/api/types"
-import { ENQUIRY_RECORDS } from "@/lib/mock/enquiries"
 import type { Tone } from "@/lib/tone"
 import { toneText } from "@/lib/tone"
 import { timeOptions } from "@/lib/time"
@@ -54,18 +54,20 @@ function toDraft(record: EnquiryDetail): Draft {
   }
 }
 
-export function EnquiriesScreen() {
-  const [records, setRecords] = useState<EnquiryDetail[]>(ENQUIRY_RECORDS)
-  const [activeId, setActiveId] = useState(ENQUIRY_RECORDS[0]?.id ?? "")
+export function EnquiriesScreen({ records: initialRecords }: { records: EnquiryDetail[] }) {
+  const [records, setRecords] = useState<EnquiryDetail[]>(initialRecords)
+  const [activeId, setActiveId] = useState(initialRecords[0]?.id ?? "")
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(ENQUIRY_RECORDS.map((record) => [record.id, toDraft(record)])),
+    Object.fromEntries(initialRecords.map((record) => [record.id, toDraft(record)])),
   )
   const [saved, setSaved] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(ENQUIRY_RECORDS.map((record) => [record.id, toDraft(record)])),
+    Object.fromEntries(initialRecords.map((record) => [record.id, toDraft(record)])),
   )
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [noteDraft, setNoteDraft] = useState("")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const active = records.find((record) => record.id === activeId) ?? records[0]
   const draft = active ? drafts[active.id] : undefined
@@ -92,19 +94,32 @@ export function EnquiriesScreen() {
     setNoteDraft("")
   }
 
-  function save() {
-    if (!active || !draft) return
+  async function save() {
+    if (!active || !draft || pending) return
+
+    setPending(true)
+    setError(null)
+
+    const result = await saveEnquiry({
+      id: active.id,
+      patch: {
+        status: draft.status,
+        first_replied_at: draft.first_replied_at
+          ? new Date(draft.first_replied_at).toISOString()
+          : null,
+      },
+      path: "/enquiries",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
 
     setRecords((current) =>
-      current.map((record) =>
-        record.id === active.id
-          ? {
-              ...record,
-              status: draft.status,
-              first_replied_at: draft.first_replied_at ? `${draft.first_replied_at}:00Z` : null,
-            }
-          : record,
-      ),
+      current.map((record) => (record.id === result.data.id ? result.data : record)),
     )
     setSaved((current) => ({ ...current, [active.id]: { ...draft } }))
   }
@@ -114,25 +129,29 @@ export function EnquiriesScreen() {
     setDrafts((current) => ({ ...current, [active.id]: { ...saved[active.id] } }))
   }
 
-  function addNote() {
-    if (!active || noteDraft.trim().length === 0) return
+  async function addNote() {
+    if (!active || noteDraft.trim().length === 0 || pending) return
 
-    const body = noteDraft.trim()
+    setPending(true)
+    setError(null)
+
+    const result = await addEnquiryNoteAction({
+      id: active.id,
+      body: noteDraft.trim(),
+      path: "/enquiries",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+
     setRecords((current) =>
       current.map((record) =>
         record.id === active.id
-          ? {
-              ...record,
-              notes: [
-                ...(record.notes ?? []),
-                {
-                  id: crypto.randomUUID(),
-                  body,
-                  author: { id: "you", name: "You" },
-                  created_at: new Date().toISOString(),
-                },
-              ],
-            }
+          ? { ...record, notes: [...(record.notes ?? []), result.data] }
           : record,
       ),
     )
@@ -151,15 +170,24 @@ export function EnquiriesScreen() {
         meta={active ? `Received ${formatDate(active.created_at)}` : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
+            <Button type="button" variant="ghost" disabled={!dirty || pending} onClick={discard}>
               Discard
             </Button>
-            <Button type="button" disabled={!dirty} onClick={save}>
-              Save changes
+            <Button type="button" disabled={!dirty || pending} onClick={save}>
+              {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-6 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-8">
         <div className="lg:sticky lg:top-24">
@@ -402,7 +430,7 @@ export function EnquiriesScreen() {
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={noteDraft.trim().length === 0}
+                    disabled={noteDraft.trim().length === 0 || pending}
                     onClick={addNote}
                   >
                     <Send aria-hidden="true" className="size-4" />

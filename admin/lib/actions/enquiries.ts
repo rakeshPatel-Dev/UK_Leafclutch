@@ -1,0 +1,39 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+
+import { addEnquiryNote, patchEnquiry } from "@/lib/api/enquiries"
+import type { EnquiryDetail, EnquiryNote, EnquiryPatch } from "@/lib/api/types"
+import { actionFailure, type ActionResult } from "./result"
+
+export async function saveEnquiry(input: {
+  id: string
+  patch: EnquiryPatch
+  path: string
+}): Promise<ActionResult<EnquiryDetail>> {
+  try {
+    const enquiry = await patchEnquiry(input.id, input.patch)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: enquiry }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+export async function addEnquiryNoteAction(input: {
+  id: string
+  body: string
+  path: string
+}): Promise<ActionResult<EnquiryNote>> {
+  try {
+    const note = await addEnquiryNote(input.id, input.body)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: note }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
