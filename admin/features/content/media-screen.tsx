@@ -7,12 +7,21 @@ import { AnimatedList } from "@/components/shared/animated-list"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { MEDIA_FIELDS } from "@/config/media-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
-import type { Media } from "@/lib/api/types"
+import { saveMedia } from "@/lib/actions/media"
+import type { Media, MediaPatch } from "@/lib/api/types"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
-import { MEDIA_RECORDS } from "@/lib/mock/media"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
@@ -35,38 +44,21 @@ function isImage(record: Media): boolean {
   return record.mime_type.startsWith("image/")
 }
 
-function fromUpload(file: File, id: string): Media {
-  const visibility = file.type === "application/pdf" ? "private" : "public"
-
-  return {
-    id,
-    bucket: visibility === "public" ? "site-media" : "proof-evidence",
-    object_key: `uploads/${file.name}`,
-    original_filename: file.name,
-    mime_type: file.type || "application/octet-stream",
-    byte_size: file.size,
-    width: null,
-    height: null,
-    checksum: "",
-    alt_text: null,
-    visibility,
-    uploader: { id: "you", name: "You" },
-    created_at: new Date().toISOString(),
-    deleted_at: null,
-  }
-}
-
-export function MediaScreen() {
-  const [records, setRecords] = useState<Media[]>(MEDIA_RECORDS)
+export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
+  const [records, setRecords] = useState<Media[]>(initialRecords)
   const [values, setValues] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(MEDIA_RECORDS.map((record) => [record.id, toValues(record)])),
+    Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)])),
   )
   const [saved, setSaved] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(MEDIA_RECORDS.map((record) => [record.id, toValues(record)])),
+    Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)])),
   )
-  const [activeId, setActiveId] = useState(MEDIA_RECORDS[0]?.id ?? "")
+  const [activeId, setActiveId] = useState(initialRecords[0]?.id ?? "")
   const [query, setQuery] = useState("")
   const [visibility, setVisibility] = useState("all")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [uploadAlt, setUploadAlt] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
 
@@ -85,8 +77,31 @@ export function MediaScreen() {
     return matchesQuery && matchesVisibility
   })
 
-  function save() {
-    if (!active) return
+  async function save() {
+    if (!active || pending) return
+
+    setPending(true)
+    setError(null)
+
+    const patch: MediaPatch = {
+      original_filename: asString(activeValues.original_filename),
+      alt_text: asString(activeValues.alt_text).trim() || null,
+      visibility: asString(activeValues.visibility) === "private" ? "private" : "public",
+      width: typeof activeValues.width === "number" ? activeValues.width : null,
+      height: typeof activeValues.height === "number" ? activeValues.height : null,
+    }
+    const result = await saveMedia({ id: active.id, patch, path: "/media" })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+
+    setRecords((current) =>
+      current.map((record) => (record.id === result.data.id ? result.data : record)),
+    )
     setSaved((current) => ({ ...current, [active.id]: cloneValues(activeValues) }))
   }
 
@@ -95,16 +110,43 @@ export function MediaScreen() {
     setValues((current) => ({ ...current, [active.id]: cloneValues(saved[active.id]) }))
   }
 
-  function upload(file: File) {
-    const record = fromUpload(file, crypto.randomUUID())
-    const next = toValues(record)
+  async function upload(file: File, altText: string) {
+    setPending(true)
+    setError(null)
 
-    setRecords((current) => [record, ...current])
-    setValues((current) => ({ ...current, [record.id]: next }))
-    setSaved((current) => ({ ...current, [record.id]: cloneValues(next) }))
-    setActiveId(record.id)
-    setQuery("")
-    setVisibility("all")
+    const fileVisibility = file.type === "application/pdf" ? "private" : "public"
+    const form = new FormData()
+    form.set("file", file)
+    form.set("visibility", fileVisibility)
+    if (altText.trim()) form.set("alt_text", altText.trim())
+
+    try {
+      const response = await fetch("/api/admin/media/upload", { method: "POST", body: form })
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: string }
+        } | null
+        setError(body?.error?.message ?? "That file could not be uploaded.")
+        return
+      }
+
+      const media = (await response.json()) as Media
+      const next = toValues(media)
+
+      setRecords((current) => [media, ...current])
+      setValues((current) => ({ ...current, [media.id]: next }))
+      setSaved((current) => ({ ...current, [media.id]: cloneValues(next) }))
+      setActiveId(media.id)
+      setQuery("")
+      setVisibility("all")
+      setPendingFile(null)
+      setUploadAlt("")
+    } catch {
+      setError("That file could not be uploaded.")
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -115,11 +157,11 @@ export function MediaScreen() {
         meta={`${records.length} files · ${publicCount} public`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
+            <Button type="button" variant="ghost" disabled={!dirty || pending} onClick={discard}>
               Discard
             </Button>
-            <Button type="button" disabled={!dirty} onClick={save}>
-              Save changes
+            <Button type="button" disabled={!dirty || pending} onClick={save}>
+              {pending ? "Saving…" : "Save changes"}
             </Button>
             <input
               ref={inputRef}
@@ -129,17 +171,34 @@ export function MediaScreen() {
               aria-label="Upload media"
               onChange={(event) => {
                 const file = event.target.files?.[0]
-                if (file) upload(file)
+                if (file) {
+                  setPendingFile(file)
+                  setUploadAlt("")
+                }
                 event.target.value = ""
               }}
             />
-            <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => inputRef.current?.click()}
+            >
               <Plus aria-hidden="true" className="size-4" />
               Upload
             </Button>
           </div>
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -269,6 +328,68 @@ export function MediaScreen() {
           )}
         </div>
       </div>
+
+      <Dialog
+        open={pendingFile !== null}
+        onOpenChange={(open) => {
+          if (!open && !pending) {
+            setPendingFile(null)
+            setUploadAlt("")
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Upload file</DialogTitle>
+            <DialogDescription className="truncate">{pendingFile?.name}</DialogDescription>
+          </DialogHeader>
+          {pendingFile?.type.startsWith("image/") ? (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="upload-alt-text">Alt text</Label>
+              <Input
+                id="upload-alt-text"
+                value={uploadAlt}
+                maxLength={1000}
+                onChange={(event) => setUploadAlt(event.target.value)}
+              />
+              <p className="text-sm text-pretty text-muted-foreground">
+                Describe the image for people who cannot see it. Public images need this before they
+                can be used.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-pretty text-muted-foreground">
+              PDFs are stored privately and are not shown on the public site.
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setPendingFile(null)
+                setUploadAlt("")
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                pending ||
+                !pendingFile ||
+                (pendingFile.type.startsWith("image/") && uploadAlt.trim().length === 0)
+              }
+              onClick={() => {
+                if (pendingFile) void upload(pendingFile, uploadAlt)
+              }}
+            >
+              {pending ? "Uploading…" : "Upload"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

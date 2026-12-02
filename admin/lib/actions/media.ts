@@ -1,0 +1,38 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+
+import { deleteMedia, patchMedia } from "@/lib/api/media"
+import type { Media, MediaPatch } from "@/lib/api/types"
+import { actionFailure, type ActionResult } from "./result"
+
+export async function saveMedia(input: {
+  id: string
+  patch: MediaPatch
+  path: string
+}): Promise<ActionResult<Media>> {
+  try {
+    const media = await patchMedia(input.id, input.patch)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: media }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+export async function removeMedia(input: {
+  id: string
+  path: string
+}): Promise<ActionResult<null>> {
+  try {
+    await deleteMedia(input.id)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: null }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
