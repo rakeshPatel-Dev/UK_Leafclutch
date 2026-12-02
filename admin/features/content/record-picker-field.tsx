@@ -2,25 +2,26 @@
 
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
+import { usePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
 import { contentSourceForKind } from "@/config/content-kinds"
 import { FieldFrame } from "@/features/content/field-frame"
 import { RecordPickerDialog } from "@/features/content/record-picker-dialog"
 import { SourceLink } from "@/features/content/source-link"
 import { asString } from "@/lib/forms"
-import { SECTION_ITEM_RECORDS } from "@/lib/mock/records"
 import type { ContentKind } from "@/lib/types/content"
 import type { RecordPickerField as RecordPickerFieldDefinition } from "@/lib/types/fields"
 import type { FormValue } from "@/lib/types/forms"
+import type { PickerRecords } from "@/lib/types/pickers"
 import { cn } from "@/lib/utils"
 
-function recordsForKind(kind: ContentKind) {
+function recordsForKind(kind: ContentKind, pickers: PickerRecords) {
   switch (kind) {
     case "service":
     case "project":
     case "proof_figure":
     case "testimonial":
-      return SECTION_ITEM_RECORDS[kind]
+      return pickers[kind]
     default:
       return []
   }
@@ -38,7 +39,8 @@ export function RecordPickerField({
   id: string
 }) {
   const [open, setOpen] = useState(false)
-  const records = recordsForKind(field.itemKind)
+  const pickers = usePickerRecords()
+  const records = recordsForKind(field.itemKind, pickers)
   const selectedId = asString(value)
   const selected = records.find((record) => record.id === selectedId)
   const source = contentSourceForKind(field.itemKind)

@@ -2,12 +2,12 @@
 
 import { Image as ImageIcon, X } from "lucide-react"
 import { useState } from "react"
+import { usePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
 import { FieldFrame } from "@/features/content/field-frame"
 import { RecordPickerDialog } from "@/features/content/record-picker-dialog"
 import { SourceLink } from "@/features/content/source-link"
 import { asString } from "@/lib/forms"
-import { MEDIA_LIBRARY, findMediaOption } from "@/lib/mock/records"
 import type { MediaField as MediaFieldDefinition } from "@/lib/types/fields"
 import type { FormValue } from "@/lib/types/forms"
 
@@ -23,8 +23,9 @@ export function MediaField({
   id: string
 }) {
   const [open, setOpen] = useState(false)
+  const pickers = usePickerRecords()
   const selectedId = asString(value)
-  const selected = selectedId ? findMediaOption(selectedId) : undefined
+  const selected = selectedId ? pickers.media.find((media) => media.id === selectedId) : undefined
 
   return (
     <FieldFrame
@@ -48,10 +49,8 @@ export function MediaField({
                 <ImageIcon className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium">{selected.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {selected.type} · {selected.dimensions}
-                </p>
+                <p className="truncate text-[15px] font-medium">{selected.title}</p>
+                <p className="text-sm text-muted-foreground">{selected.meta}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 <Button
@@ -67,7 +66,7 @@ export function MediaField({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove ${selected.name}`}
+                  aria-label={`Remove ${selected.title}`}
                   onClick={() => onChange("")}
                 >
                   <X className="size-4" />
@@ -109,12 +108,7 @@ export function MediaField({
         mode="single"
         title="Choose media"
         description="Files are uploaded and removed on the Media screen."
-        items={MEDIA_LIBRARY.map((media) => ({
-          id: media.id,
-          title: media.name,
-          meta: `${media.type} · ${media.dimensions}`,
-          group: media.type,
-        }))}
+        items={pickers.media}
         selectedIds={selectedId ? [selectedId] : []}
         onChoose={(mediaId) => onChange(mediaId)}
         noun="file"

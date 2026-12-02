@@ -3,13 +3,13 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
+import { usePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
 import { contentSourceForKind } from "@/config/content-kinds"
 import { FieldFrame } from "@/features/content/field-frame"
 import { RecordPickerDialog } from "@/features/content/record-picker-dialog"
 import { SourceLink } from "@/features/content/source-link"
 import { asFormValueArray, asNumber, asString, isFormValues } from "@/lib/forms"
-import { SECTION_ITEM_RECORDS, findSectionItemRecord } from "@/lib/mock/records"
 import type { SectionItemKind } from "@/lib/types/content"
 import type { SectionItemsField as SectionItemsFieldDefinition } from "@/lib/types/fields"
 import type { FormValue } from "@/lib/types/forms"
@@ -44,7 +44,8 @@ export function SectionItemsField({
 }) {
   const [open, setOpen] = useState(false)
   const refs = readRefs(value, field.itemKind)
-  const records = SECTION_ITEM_RECORDS[field.itemKind]
+  const pickers = usePickerRecords()
+  const records = pickers[field.itemKind]
   const maxItems = field.maxItems ?? records.length
   const selectedIds = new Set(refs.map((ref) => ref.item_id))
   const recordLabel = field.itemKind.replaceAll("_", " ")
@@ -117,7 +118,7 @@ export function SectionItemsField({
           {refs.length > 0 ? (
             <ul>
               {refs.map((ref, index) => {
-                const record = findSectionItemRecord(field.itemKind, ref.item_id)
+                const record = records.find((entry) => entry.id === ref.item_id)
 
                 return (
                   <li

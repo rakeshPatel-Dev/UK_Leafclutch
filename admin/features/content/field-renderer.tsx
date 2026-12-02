@@ -1,6 +1,7 @@
 "use client"
 
 import { Image as ImageIcon, Link2, Lock } from "lucide-react"
+import { usePickerRecords } from "@/components/providers/picker-records-provider"
 import { SwitchControl } from "@/components/shared/switch-control"
 import { ActionLinkField } from "@/features/content/action-link-field"
 import { FieldFrame } from "@/features/content/field-frame"
@@ -21,7 +22,6 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { asBoolean, asInputValue, asString, asStringArray } from "@/lib/forms"
-import { SECTION_ITEM_RECORDS } from "@/lib/mock/records"
 import type { FieldDefinition } from "@/lib/types/fields"
 import type { FormValue } from "@/lib/types/forms"
 
@@ -47,6 +47,7 @@ export function FieldRenderer({
 }) {
   const id = `${idPrefix}-${field.name}`
   const described = describedBy(id, field)
+  const pickers = usePickerRecords()
 
   switch (field.control) {
     case "text":
@@ -281,7 +282,7 @@ export function FieldRenderer({
     case "read-only-list": {
       const items =
         field.source === "published_service_titles"
-          ? SECTION_ITEM_RECORDS.service.map((record) => record.title)
+          ? pickers.service.map((record) => record.title)
           : asStringArray(value)
 
       return (
