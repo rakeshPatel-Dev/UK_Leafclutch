@@ -25,9 +25,15 @@ export async function POST(request: Request) {
 
   const supabase = await createSupabaseServerClient()
   const { data: factors } = await supabase.auth.mfa.listFactors()
-  const factor = factors?.all.find(
-    (candidate) => candidate.factor_type === "totp" && candidate.status === "verified",
-  )
+  // First enrolment verifies the unverified factor; later sign-ins use the
+  // verified one. Without the fallback a new authenticator can never be saved.
+  const factor =
+    factors?.all.find(
+      (candidate) => candidate.factor_type === "totp" && candidate.status === "verified",
+    ) ??
+    factors?.all.find(
+      (candidate) => candidate.factor_type === "totp" && candidate.status === "unverified",
+    )
 
   if (!factor) return NextResponse.json({ step: "enrol" })
 

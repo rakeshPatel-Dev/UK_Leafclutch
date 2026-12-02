@@ -76,9 +76,21 @@ export async function enrolTotp(
   if (error || !data) return null
 
   return {
-    qrCode: `data:image/svg+xml;base64,${Buffer.from(data.totp.qr_code).toString("base64")}`,
+    qrCode: qrDataUrl(data.totp.qr_code),
     secret: data.totp.secret,
   }
+}
+
+/**
+ * `qr_code` arrives either as raw SVG or as an SVG data URL, depending on the
+ * auth server. Normalise it to one base64 data URL so the image always renders.
+ */
+function qrDataUrl(value: string): string {
+  if (value.startsWith("data:image/svg+xml;base64,")) return value
+
+  const svg = value.startsWith("data:") ? value.slice(value.indexOf(",") + 1) : value
+
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`
 }
 
 /**
