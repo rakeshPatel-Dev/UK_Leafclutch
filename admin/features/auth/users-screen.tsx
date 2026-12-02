@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { INVITE_FIELDS, USER_FIELDS } from "@/config/user-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { inviteUser, saveUser } from "@/lib/actions/users"
 import type { AdminInvite, AdminUser } from "@/lib/api/types"
 import { asBoolean, asString, cloneValues, isSameValues } from "@/lib/forms"
-import { INVITE_RECORDS, STAFF_RECORDS } from "@/lib/mock/users"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
@@ -35,23 +35,31 @@ function toValues(record: AdminUser): FormValues {
   return { role: record.role, disabled: Boolean(record.disabled_at) }
 }
 
-export function UsersScreen() {
+export function UsersScreen({
+  users: initialUsers,
+  invites: initialInvites,
+}: {
+  users: AdminUser[]
+  invites: AdminInvite[]
+}) {
   const [view, setView] = useState<View>("staff")
-  const [staff, setStaff] = useState<AdminUser[]>(STAFF_RECORDS)
+  const [staff, setStaff] = useState<AdminUser[]>(initialUsers)
   const [drafts, setDrafts] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(STAFF_RECORDS.map((record) => [record.id, toValues(record)])),
+    Object.fromEntries(initialUsers.map((record) => [record.id, toValues(record)])),
   )
   const [saved, setSaved] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(STAFF_RECORDS.map((record) => [record.id, toValues(record)])),
+    Object.fromEntries(initialUsers.map((record) => [record.id, toValues(record)])),
   )
-  const [activeId, setActiveId] = useState(STAFF_RECORDS[0]?.id ?? "")
-  const [invites, setInvites] = useState<AdminInvite[]>(INVITE_RECORDS)
+  const [activeId, setActiveId] = useState(initialUsers[0]?.id ?? "")
+  const [invites, setInvites] = useState<AdminInvite[]>(initialInvites)
   const [inviteDraft, setInviteDraft] = useState<FormValues>({
     name: "",
     email: "",
     role: "Editor",
   })
   const [query, setQuery] = useState("")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const active = staff.find((record) => record.id === activeId) ?? staff[0]
   const values = active ? drafts[active.id] : {}
@@ -63,21 +71,30 @@ export function UsersScreen() {
     setQuery("")
   }
 
-  function save() {
-    if (!active) return
+  async function save() {
+    if (!active || pending) return
+
+    setPending(true)
+    setError(null)
+
+    const result = await saveUser({
+      id: active.id,
+      patch: {
+        role: asString(values.role) === "Admin" ? "Admin" : "Editor",
+        disabled: asBoolean(values.disabled),
+      },
+      path: "/users",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
 
     setStaff((current) =>
-      current.map((record) =>
-        record.id === active.id
-          ? {
-              ...record,
-              role: asString(values.role, record.role) as AdminUser["role"],
-              disabled_at: asBoolean(values.disabled)
-                ? (record.disabled_at ?? new Date().toISOString())
-                : null,
-            }
-          : record,
-      ),
+      current.map((record) => (record.id === result.data.id ? result.data : record)),
     )
     setSaved((current) => ({ ...current, [active.id]: cloneValues(values) }))
   }
@@ -87,23 +104,39 @@ export function UsersScreen() {
     setDrafts((current) => ({ ...current, [active.id]: cloneValues(saved[active.id]) }))
   }
 
-  function sendInvite() {
+  async function sendInvite() {
     const name = asString(inviteDraft.name).trim()
     const email = asString(inviteDraft.email).trim()
-    if (!name || !email) return
+    if (!name || !email || pending) return
 
-    const expires = new Date()
-    expires.setDate(expires.getDate() + 7)
+    setPending(true)
+    setError(null)
+
+    const result = await inviteUser({
+      invite: {
+        name,
+        email,
+        role: asString(inviteDraft.role) === "Admin" ? "Admin" : "Editor",
+      },
+      path: "/users",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
 
     setInvites((current) => [
       {
-        id: crypto.randomUUID(),
-        name,
-        email,
-        role: asString(inviteDraft.role, "Editor") as AdminInvite["role"],
-        expires_at: expires.toISOString(),
-        created_at: new Date().toISOString(),
-        invited_by: { id: "you", name: "You" },
+        id: result.data.id,
+        name: result.data.name,
+        email: result.data.email,
+        role: result.data.role,
+        expires_at: result.data.expires_at,
+        created_at: result.data.created_at,
+        invited_by: null,
       },
       ...current,
     ])
@@ -139,16 +172,25 @@ export function UsersScreen() {
         actions={
           view === "staff" ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
+              <Button type="button" variant="ghost" disabled={!dirty || pending} onClick={discard}>
                 Discard
               </Button>
-              <Button type="button" disabled={!dirty} onClick={save}>
-                Save changes
+              <Button type="button" disabled={!dirty || pending} onClick={save}>
+                {pending ? "Saving…" : "Save changes"}
               </Button>
             </div>
           ) : undefined
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <ViewTabs
@@ -162,7 +204,7 @@ export function UsersScreen() {
           panelIdPrefix="users-panel"
         />
         <p className="text-sm text-muted-foreground tabular-nums">
-          {staff.length} staff · {invites.length} invites
+          {staff.length} staff · {invites.length} {invites.length === 1 ? "invite" : "invites"}
         </p>
       </div>
 
@@ -317,6 +359,7 @@ export function UsersScreen() {
             <Button
               type="button"
               disabled={
+                pending ||
                 asString(inviteDraft.name).trim().length === 0 ||
                 asString(inviteDraft.email).trim().length === 0
               }

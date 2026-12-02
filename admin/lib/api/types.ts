@@ -53,6 +53,7 @@ export type Invite = ApiSchemas["Invite"]
 export type AdminInvite = ApiSchemas["AdminInvite"]
 export type InviteList = ApiSchemas["InviteList"]
 export type InviteCreate = ApiSchemas["InviteCreate"]
+export type UserPatch = ApiSchemas["UserPatch"]
 
 export type Approval = ApiSchemas["Approval"]
 export type ApprovalSummary = ApiSchemas["ApprovalSummary"]
