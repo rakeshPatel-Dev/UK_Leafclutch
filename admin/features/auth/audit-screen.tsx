@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { AUDIT_RECORDS } from "@/lib/mock/audit"
+import type { AuditEntry } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -29,22 +29,21 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
 })
 
-const ENTITY_TYPES = Array.from(new Set(AUDIT_RECORDS.map((entry) => entry.entity_type))).sort()
-
-const ENTITY_OPTIONS = [
-  { value: "all", label: "All entities" },
-  ...ENTITY_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
-]
-
-export function AuditScreen() {
+export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
   const [query, setQuery] = useState("")
   const [entityType, setEntityType] = useState("all")
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const reduceMotion = useReducedMotion()
   const shouldReduceMotion = reduceMotion ?? false
 
+  const entityTypes = Array.from(new Set(entries.map((entry) => entry.entity_type))).sort()
+  const entityOptions = [
+    { value: "all", label: "All entities" },
+    ...entityTypes.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
+  ]
+
   const search = query.trim().toLowerCase()
-  const visible = AUDIT_RECORDS.filter((entry) => {
+  const visible = entries.filter((entry) => {
     const haystack = `${entry.action} ${entry.summary} ${entry.actor?.name ?? ""}`.toLowerCase()
     return (
       (search.length === 0 || haystack.includes(search)) &&
@@ -57,7 +56,7 @@ export function AuditScreen() {
       <PageHeader
         title="Audit log"
         description="Twelve months of administrative actions. Metadata only: never message contents, note bodies or raw email addresses."
-        meta={`${AUDIT_RECORDS.length} entries`}
+        meta={`${entries.length} entries`}
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -75,7 +74,7 @@ export function AuditScreen() {
           />
         </div>
         <Select
-          items={ENTITY_OPTIONS}
+          items={entityOptions}
           value={entityType}
           onValueChange={(next) => {
             if (next) setEntityType(next)
@@ -85,7 +84,7 @@ export function AuditScreen() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {ENTITY_OPTIONS.map((option) => (
+            {entityOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
               </SelectItem>
