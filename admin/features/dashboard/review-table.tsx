@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { ReviewItem } from "@/lib/mock/dashboard"
+import type { ReviewItem } from "@/lib/api/dashboard"
 import { cn } from "@/lib/utils"
 
 type FilterId = "all" | "draft" | "in_review"

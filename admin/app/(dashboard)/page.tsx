@@ -9,9 +9,9 @@ import {
 } from "lucide-react"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
+import { loadDashboard, type DashboardStat } from "@/lib/api/dashboard"
 import type { Tone } from "@/lib/tone"
 import { toneChip, toneText } from "@/lib/tone"
-import { approvalsExpiring, awaitingReview, recentActivity, stats } from "@/lib/mock/dashboard"
 import { cn } from "@/lib/utils"
 
 const STAT_STYLES = {
@@ -19,16 +19,16 @@ const STAT_STYLES = {
   enquiries: { icon: Mail, tone: "info" },
   approvals: { icon: CalendarClock, tone: "danger" },
   published: { icon: CheckCircle2, tone: "success" },
-} satisfies Record<(typeof stats)[number]["id"], { icon: LucideIcon; tone: Tone }>
+} satisfies Record<DashboardStat["id"], { icon: LucideIcon; tone: Tone }>
 
-export default function DashboardPage() {
+export const instant = false
+
+export default async function DashboardPage() {
+  const { stats, awaitingReview, approvalsExpiring, recentActivity } = await loadDashboard()
+
   return (
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8">
-      <PageHeader
-        title="Dashboard"
-        description="What needs a decision today, across the site."
-        badge="Sample data"
-      />
+      <PageHeader title="Dashboard" description="What needs a decision today, across the site." />
 
       <section aria-label="Content summary" className="overflow-hidden rounded-4xl border bg-card">
         <div className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
