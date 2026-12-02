@@ -8,17 +8,55 @@ import { Button } from "@/components/ui/button"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { cloneValues, isSameValues } from "@/lib/forms"
-import { SETTINGS_VALUES } from "@/lib/mock/settings"
+import { saveContentDraft } from "@/lib/actions/content"
+import type { LoadedSingleton } from "@/lib/api/content"
+import { contentState, contentStateLabel, type ContentState } from "@/lib/content-state"
+import { cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
 import type { SettingsTabId } from "@/lib/types/fields"
+import type { FormValues } from "@/lib/types/forms"
+import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const TAB_IDS = SETTINGS_TABS.map((tab) => tab.id)
 
-export function SettingsScreen() {
+const CONTENT_TONES: Record<ContentState, Tone> = {
+  draft: "neutral",
+  in_review: "warning",
+  published: "success",
+  unpublished_changes: "warning",
+}
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+function fieldNames(tab: SettingsTab): string[] {
+  return tab.groups.flatMap((group) => group.fields.map((field) => field.name))
+}
+
+function pick(full: FormValues, names: string[]): FormValues {
+  let picked: FormValues = { collection: "site-settings" }
+
+  for (const name of names) {
+    const value = getFieldValue(full, name)
+    if (value !== undefined) picked = setFieldValue(picked, name, value)
+  }
+
+  return picked
+}
+
+function splitByTab(full: FormValues): Record<SettingsTabId, FormValues> {
+  return Object.fromEntries(
+    SETTINGS_TABS.map((tab) => [tab.id, pick(full, fieldNames(tab))]),
+  ) as Record<SettingsTabId, FormValues>
+}
+
+export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
-  const [values, setValues] = useState(() => cloneValues(SETTINGS_VALUES))
-  const [saved, setSaved] = useState(() => cloneValues(SETTINGS_VALUES))
+  const [full, setFull] = useState(() => cloneValues(settings.values))
+  const [versionId, setVersionId] = useState(settings.record.draft_version_id)
+  const [values, setValues] = useState(() => splitByTab(settings.values))
+  const [saved, setSaved] = useState(() => splitByTab(settings.values))
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
   const verticalTabs = useMediaQuery("(min-width: 1024px)")
@@ -41,7 +79,30 @@ export function SettingsScreen() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
   }, [hasDirty])
 
-  function save() {
+  async function save() {
+    if (pending) return
+
+    setPending(true)
+    setError(null)
+
+    const nextFull = { ...full, ...values[active] }
+    const result = await saveContentDraft({
+      collection: "site-settings",
+      id: settings.record.id,
+      data: nextFull,
+      expectedVersionId: versionId,
+      path: "/settings",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+
+    setFull(nextFull)
+    setVersionId(result.data.draft_version_id)
     setSaved((current) => ({ ...current, [active]: cloneValues(values[active]) }))
   }
 
@@ -74,26 +135,41 @@ export function SettingsScreen() {
   }
 
   const activeTab = SETTINGS_TABS.find((tab) => tab.id === active) ?? SETTINGS_TABS[0]
+  const state = contentState(settings.record)
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
       <PageHeader
         title={activeTab.title}
         description={activeTab.description}
-        badge="Published"
-        badgeTone="success"
-        meta="Updated by Susan · Yesterday"
+        badge={contentStateLabel(state)}
+        badgeTone={CONTENT_TONES[state]}
+        meta={`Updated by ${settings.record.updatedBy} · ${settings.record.updatedAt}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="ghost" disabled={!dirty[active]} onClick={discard}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!dirty[active] || pending}
+              onClick={discard}
+            >
               Discard
             </Button>
-            <Button type="button" disabled={!dirty[active]} onClick={save}>
-              Save changes
+            <Button type="button" disabled={!dirty[active] || pending} onClick={save}>
+              {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
         <div className="min-w-0 lg:sticky lg:top-24">

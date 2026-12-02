@@ -11,6 +11,8 @@ import { ViewTabs } from "@/components/shared/view-tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { createContentRecord, saveContentDraft } from "@/lib/actions/content"
+import type { Collection } from "@/lib/api/types"
 import {
   contentState,
   contentStateLabel,
@@ -31,6 +33,10 @@ export type CollectionSnapshot = {
 
 export type CollectionViewConfig = {
   id: string
+  /** Wire collection name sent to the API. */
+  collection: Collection
+  /** Admin path revalidated after a write. */
+  path: string
   label: string
   /** Singular noun for the add button and an untitled record. */
   singular: string
@@ -49,7 +55,12 @@ export type CollectionViewConfig = {
   /** Extra rail meta after the state, such as a category name. */
   meta?: (recordId: string, snapshot: CollectionSnapshot) => string | undefined
   /** Omit for fixed collections that cannot be created from the UI. */
-  create?: (snapshot: CollectionSnapshot) => { record: ContentRecord; values: FormValues }
+  create?: (snapshot: CollectionSnapshot) => {
+    record: ContentRecord
+    values: FormValues
+    slug?: string | null
+    kind?: string | null
+  }
 }
 
 type ViewState = {
@@ -148,6 +159,8 @@ export function CollectionScreen({
   const [viewId, setViewId] = useState(views[0].id)
   const [query, setQuery] = useState("")
   const [filterValue, setFilterValue] = useState("all")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const reduceMotion = useReducedMotion()
 
   const current = viewState[viewId]
@@ -177,13 +190,34 @@ export function CollectionScreen({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
   }, [hasDirty])
 
-  function save() {
-    if (!record) return
+  async function save() {
+    if (!record || pending) return
+
+    setPending(true)
+    setError(null)
+
+    const result = await saveContentDraft({
+      collection: view.collection,
+      id: record.id,
+      data: values,
+      expectedVersionId: record.draft_version_id,
+      path: view.path,
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
 
     setViewState((state) => ({
       ...state,
       [viewId]: {
         ...state[viewId],
+        records: state[viewId].records.map((entry) =>
+          entry.id === record.id ? result.data : entry,
+        ),
         saved: { ...state[viewId].saved, [record.id]: cloneValues(values) },
       },
     }))
@@ -201,19 +235,40 @@ export function CollectionScreen({
     }))
   }
 
-  function add() {
-    if (!view.create) return
+  async function add() {
+    if (!view.create || pending) return
 
     const next = view.create(snapshot)
+
+    setPending(true)
+    setError(null)
+
+    const result = await createContentRecord({
+      collection: view.collection,
+      data: next.values,
+      slug: next.slug ?? undefined,
+      kind: next.kind ?? undefined,
+      path: view.path,
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+
+    const created = result.data
+
     setViewState((state) => ({
       ...state,
       [viewId]: {
-        records: [...state[viewId].records, next.record],
-        values: { ...state[viewId].values, [next.record.id]: next.values },
-        saved: { ...state[viewId].saved, [next.record.id]: cloneValues(next.values) },
+        records: [...state[viewId].records, created.record],
+        values: { ...state[viewId].values, [created.record.id]: created.values },
+        saved: { ...state[viewId].saved, [created.record.id]: cloneValues(created.values) },
       },
     }))
-    setActiveIds((state) => ({ ...state, [viewId]: next.record.id }))
+    setActiveIds((state) => ({ ...state, [viewId]: created.record.id }))
     setQuery("")
     setFilterValue("all")
   }
@@ -276,15 +331,24 @@ export function CollectionScreen({
         meta={`Updated by ${record.updatedBy} · ${record.updatedAt}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="ghost" disabled={!dirty} onClick={discard}>
+            <Button type="button" variant="ghost" disabled={!dirty || pending} onClick={discard}>
               Discard
             </Button>
-            <Button type="button" disabled={!dirty} onClick={save}>
-              Save changes
+            <Button type="button" disabled={!dirty || pending} onClick={save}>
+              {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       {views.length > 1 ? (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

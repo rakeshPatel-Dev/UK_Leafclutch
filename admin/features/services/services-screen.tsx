@@ -6,14 +6,9 @@ import {
   type CollectionSnapshot,
   type CollectionViewConfig,
 } from "@/features/content/collection-screen"
+import type { LoadedCollection } from "@/lib/api/content"
 import { asString } from "@/lib/forms"
-import {
-  CATEGORY_RECORDS,
-  CATEGORY_VALUES,
-  SERVICE_RECORDS,
-  SERVICE_VALUES,
-  type ContentRecord,
-} from "@/lib/mock/services"
+import type { ContentRecord } from "@/lib/content-state"
 import type { FieldOption } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 
@@ -45,66 +40,84 @@ function newRecord(id: string): ContentRecord {
   }
 }
 
-const VIEWS: CollectionViewConfig[] = [
-  {
-    id: "services",
-    label: "Services",
-    singular: "service",
-    records: SERVICE_RECORDS,
-    values: SERVICE_VALUES,
-    title: (values) => text(values, "title"),
-    searchText: (values) => `${text(values, "title")} ${text(values, "short_description")}`,
-    description: (id, snapshot) => {
-      const name = categoryName(snapshot, text(snapshot.values.services?.[id], "category_id"))
-      return name ? `In the ${name} category` : "No category yet"
-    },
-    groups: (snapshot) => serviceFieldGroups(categoryOptions(snapshot)),
-    filter: { field: "category_id", options: categoryOptions },
-    meta: (id, snapshot) =>
-      categoryName(snapshot, text(snapshot.values.services?.[id], "category_id")) || "No category",
-    create: (snapshot) => {
-      const id = crypto.randomUUID()
+function buildViews(
+  categories: LoadedCollection,
+  services: LoadedCollection,
+): CollectionViewConfig[] {
+  return [
+    {
+      id: "services",
+      collection: "services",
+      path: "/services",
+      label: "Services",
+      singular: "service",
+      records: services.records,
+      values: services.values,
+      title: (values) => text(values, "title"),
+      searchText: (values) => `${text(values, "title")} ${text(values, "short_description")}`,
+      description: (id, snapshot) => {
+        const name = categoryName(snapshot, text(snapshot.values.services?.[id], "category_id"))
+        return name ? `In the ${name} category` : "No category yet"
+      },
+      groups: (snapshot) => serviceFieldGroups(categoryOptions(snapshot)),
+      filter: { field: "category_id", options: categoryOptions },
+      meta: (id, snapshot) =>
+        categoryName(snapshot, text(snapshot.values.services?.[id], "category_id")) ||
+        "No category",
+      create: (snapshot) => {
+        const id = crypto.randomUUID()
 
-      return {
-        record: newRecord(id),
-        values: {
-          collection: "services",
-          category_id: snapshot.records.categories?.[0]?.id ?? "",
-          title: "",
-          short_description: "",
-          long_description: "",
-          icon_media_id: null,
-        },
-      }
+        return {
+          record: newRecord(id),
+          slug: `untitled-${id.slice(0, 8)}`,
+          values: {
+            collection: "services",
+            category_id: snapshot.records.categories?.[0]?.id ?? "",
+            title: "",
+            short_description: "",
+            long_description: "",
+            icon_media_id: null,
+          },
+        }
+      },
     },
-  },
-  {
-    id: "categories",
-    label: "Categories",
-    singular: "category",
-    records: CATEGORY_RECORDS,
-    values: CATEGORY_VALUES,
-    title: (values) => text(values, "name"),
-    description: () => "Groups related services under one heading.",
-    groups: () => CATEGORY_FIELDS,
-    meta: (id, snapshot) => {
-      const usedBy = (snapshot.records.services ?? []).filter(
-        (service) => text(snapshot.values.services?.[service.id], "category_id") === id,
-      ).length
+    {
+      id: "categories",
+      collection: "service-categories",
+      path: "/services",
+      label: "Categories",
+      singular: "category",
+      records: categories.records,
+      values: categories.values,
+      title: (values) => text(values, "name"),
+      description: () => "Groups related services under one heading.",
+      groups: () => CATEGORY_FIELDS,
+      meta: (id, snapshot) => {
+        const usedBy = (snapshot.records.services ?? []).filter(
+          (service) => text(snapshot.values.services?.[service.id], "category_id") === id,
+        ).length
 
-      return `${usedBy} ${usedBy === 1 ? "service" : "services"}`
+        return `${usedBy} ${usedBy === 1 ? "service" : "services"}`
+      },
+      create: () => {
+        const id = crypto.randomUUID()
+
+        return {
+          record: newRecord(id),
+          slug: `untitled-${id.slice(0, 8)}`,
+          values: { collection: "service-categories", name: "", description: "" },
+        }
+      },
     },
-    create: () => {
-      const id = crypto.randomUUID()
+  ]
+}
 
-      return {
-        record: newRecord(id),
-        values: { collection: "service-categories", name: "", description: "" },
-      }
-    },
-  },
-]
-
-export function ServicesScreen() {
-  return <CollectionScreen label="Service views" views={VIEWS} />
+export function ServicesScreen({
+  categories,
+  services,
+}: {
+  categories: LoadedCollection
+  services: LoadedCollection
+}) {
+  return <CollectionScreen label="Service views" views={buildViews(categories, services)} />
 }

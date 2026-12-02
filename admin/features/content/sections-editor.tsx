@@ -4,23 +4,47 @@ import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { saveContentDraft } from "@/lib/actions/content"
+import type { LoadedSection } from "@/lib/api/content"
+import { contentStateLabel, type ContentState } from "@/lib/content-state"
 import { cloneValues, isSameValues } from "@/lib/forms"
-import { SECTION_META, SECTION_VALUES } from "@/lib/mock/sections"
 import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { FormValues } from "@/lib/types/forms"
+import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 
-export function SectionsEditor() {
+const SECTION_TONES: Record<ContentState, Tone> = {
+  draft: "neutral",
+  in_review: "warning",
+  published: "success",
+  unpublished_changes: "warning",
+}
+
+function initialValues(
+  sections: Record<SectionKey, LoadedSection>,
+): Record<SectionKey, FormValues> {
+  return Object.fromEntries(
+    SECTION_KEYS.map((key) => [key, cloneValues(sections[key]?.values ?? {})]),
+  ) as Record<SectionKey, FormValues>
+}
+
+export function SectionsEditor({ sections }: { sections: Record<SectionKey, LoadedSection> }) {
   const [active, setActive] = useState<SectionKey>("hero")
   const [values, setValues] = useState<Record<SectionKey, FormValues>>(() =>
-    cloneValues(SECTION_VALUES),
+    initialValues(sections),
   )
-  const [saved, setSaved] = useState<Record<SectionKey, FormValues>>(() =>
-    cloneValues(SECTION_VALUES),
+  const [saved, setSaved] = useState<Record<SectionKey, FormValues>>(() => initialValues(sections))
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [versions, setVersions] = useState<Record<SectionKey, string | null>>(
+    () =>
+      Object.fromEntries(
+        SECTION_KEYS.map((key) => [key, sections[key]?.record.draft_version_id ?? null]),
+      ) as Record<SectionKey, string | null>,
   )
   const tabRefs = useRef(new Map<SectionKey, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
@@ -52,9 +76,30 @@ export function SectionsEditor() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
   }, [hasDirty])
 
-  function saveSection(key: SectionKey) {
-    const next = cloneValues(values[key])
-    setSaved((current) => ({ ...current, [key]: next }))
+  async function saveSection(key: SectionKey) {
+    const section = sections[key]
+    if (!section || pending) return
+
+    setPending(true)
+    setError(null)
+
+    const result = await saveContentDraft({
+      collection: "page-sections",
+      id: section.record.id,
+      data: { collection: "page-sections", payload: cloneValues(values[key]) },
+      expectedVersionId: versions[key],
+      path: "/sections",
+    })
+
+    setPending(false)
+
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+
+    setVersions((current) => ({ ...current, [key]: result.data.draft_version_id }))
+    setSaved((current) => ({ ...current, [key]: cloneValues(values[key]) }))
   }
 
   function discardSection(key: SectionKey) {
@@ -86,44 +131,50 @@ export function SectionsEditor() {
   }
 
   const activeDefinition = SECTION_DEFINITIONS[active]
-  const activeMeta = SECTION_META[active]
+  const activeMeta = sections[active]?.meta ?? {
+    status: "draft" as ContentState,
+    revision: 0,
+    updatedBy: "Unknown",
+    updatedAt: "",
+  }
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
       <PageHeader
         title={activeDefinition.title}
         description={activeDefinition.description}
-        badge={
-          activeMeta.status === "in_review"
-            ? "In review"
-            : activeMeta.status === "draft"
-              ? "Draft"
-              : "Published"
-        }
-        badgeTone={
-          activeMeta.status === "in_review"
-            ? "warning"
-            : activeMeta.status === "draft"
-              ? "neutral"
-              : "success"
-        }
+        badge={contentStateLabel(activeMeta.status)}
+        badgeTone={SECTION_TONES[activeMeta.status]}
         meta={`Revision ${activeMeta.revision} · ${activeMeta.updatedBy} · ${activeMeta.updatedAt}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="ghost"
-              disabled={!dirty[active]}
+              disabled={!dirty[active] || pending}
               onClick={() => discardSection(active)}
             >
               Discard
             </Button>
-            <Button type="button" disabled={!dirty[active]} onClick={() => saveSection(active)}>
-              Save changes
+            <Button
+              type="button"
+              disabled={!dirty[active] || pending}
+              onClick={() => saveSection(active)}
+            >
+              {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         }
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
         <div className="min-w-0 lg:sticky lg:top-24">
