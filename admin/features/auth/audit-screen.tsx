@@ -1,9 +1,11 @@
 "use client"
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { ChevronDown, Search } from "lucide-react"
+import { ChevronRight, Search } from "lucide-react"
+import Link from "next/link"
 import { useState } from "react"
+import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -13,6 +15,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import {
   Table,
   TableBody,
   TableCell,
@@ -21,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { AuditEntry } from "@/lib/api/types"
+import { toneSoft, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -29,12 +39,46 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
 })
 
+const DATE_FILTERS = [
+  { value: "all", label: "All time" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+] as const
+
+/** Colour by action family, so a scan separates content from access changes. */
+function actionTone(action: string): Tone {
+  if (action.startsWith("auth.")) return "neutral"
+  if (action.startsWith("user.") || action.includes("user")) return "danger"
+  if (action.startsWith("approval.")) return "warning"
+  return "info"
+}
+
+function entityHref(entityType: string, entityId: string | null): string | null {
+  if (!entityId) return null
+
+  const type = entityType.replaceAll("_", "-")
+
+  if (type.startsWith("project")) return `/projects/${entityId}`
+  if (type.startsWith("proof")) return "/proof"
+  if (type.startsWith("faq")) return "/faqs"
+  if (type.startsWith("service")) return "/services"
+  if (type.startsWith("legal")) return "/legal"
+  if (type.startsWith("media")) return "/media"
+  if (type.startsWith("user")) return "/users"
+  if (type.startsWith("enquir")) return "/enquiries"
+  if (type.startsWith("page-section")) return "/sections"
+
+  return null
+}
+
 export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
   const [query, setQuery] = useState("")
   const [entityType, setEntityType] = useState("all")
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const reduceMotion = useReducedMotion()
-  const shouldReduceMotion = reduceMotion ?? false
+  const [actor, setActor] = useState("all")
+  const [action, setAction] = useState("all")
+  const [period, setPeriod] = useState<string>("all")
+  const [selected, setSelected] = useState<AuditEntry | null>(null)
 
   const entityTypes = Array.from(new Set(entries.map((entry) => entry.entity_type))).sort()
   const entityOptions = [
@@ -42,17 +86,43 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
     ...entityTypes.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
   ]
 
+  const actors = Array.from(
+    new Set(
+      entries.map((entry) => entry.actor?.name).filter((name): name is string => Boolean(name)),
+    ),
+  ).sort()
+  const actorOptions = [
+    { value: "all", label: "All actors" },
+    ...actors.map((name) => ({ value: name, label: name })),
+  ]
+
+  const actions = Array.from(new Set(entries.map((entry) => entry.action))).sort()
+  const actionOptions = [
+    { value: "all", label: "All actions" },
+    ...actions.map((name) => ({ value: name, label: name })),
+  ]
+
   const search = query.trim().toLowerCase()
+  // Relative to the newest entry, not the clock, so render stays deterministic.
+  const latest = entries.reduce((max, entry) => Math.max(max, Date.parse(entry.created_at)), 0)
+  const cutoff = period === "all" ? null : latest - Number(period) * 86_400_000
   const visible = entries.filter((entry) => {
     const haystack = `${entry.action} ${entry.summary} ${entry.actor?.name ?? ""}`.toLowerCase()
+    const recent = cutoff === null || Date.parse(entry.created_at) >= cutoff
+
     return (
       (search.length === 0 || haystack.includes(search)) &&
-      (entityType === "all" || entry.entity_type === entityType)
+      (entityType === "all" || entry.entity_type === entityType) &&
+      (actor === "all" || (entry.actor?.name ?? "System") === actor) &&
+      (action === "all" || entry.action === action) &&
+      recent
     )
   })
 
+  const selectedHref = selected ? entityHref(selected.entity_type, selected.entity_id) : null
+
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full flex-col">
+    <div className="mx-auto flex w-full flex-col">
       <PageHeader
         title="Audit log"
         description="Twelve months of administrative actions. Metadata only: never message contents, note bodies or raw email addresses."
@@ -74,13 +144,49 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
           />
         </div>
         <Select
+          items={actorOptions}
+          value={actor}
+          onValueChange={(next) => {
+            if (next) setActor(next)
+          }}
+        >
+          <SelectTrigger aria-label="Filter by actor" className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {actorOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={actionOptions}
+          value={action}
+          onValueChange={(next) => {
+            if (next) setAction(next)
+          }}
+        >
+          <SelectTrigger aria-label="Filter by action" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {actionOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
           items={entityOptions}
           value={entityType}
           onValueChange={(next) => {
             if (next) setEntityType(next)
           }}
         >
-          <SelectTrigger aria-label="Filter by entity" className="w-52">
+          <SelectTrigger aria-label="Filter by entity" className="w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -91,101 +197,156 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
             ))}
           </SelectContent>
         </Select>
+        <Select
+          items={DATE_FILTERS.map((option) => ({ value: option.value, label: option.label }))}
+          value={period}
+          onValueChange={(next) => {
+            if (next) setPeriod(next)
+          }}
+        >
+          <SelectTrigger aria-label="Filter by date" className="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DATE_FILTERS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-4xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-[190px]">When</TableHead>
-              <TableHead className="w-[150px]">Actor</TableHead>
-              <TableHead className="w-[190px]">Action</TableHead>
-              <TableHead className="w-[160px]">Entity</TableHead>
-              <TableHead>Summary</TableHead>
-              <TableHead className="w-12" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <AnimatePresence initial={false} mode="popLayout">
-              {visible.map((entry) => {
-                const expanded = expandedId === entry.id
-                const rowMotion = {
-                  layout: !shouldReduceMotion,
-                  initial: { opacity: 0, y: shouldReduceMotion ? 0 : -6 },
-                  animate: { opacity: 1, y: 0 },
-                  exit: { opacity: 0, y: shouldReduceMotion ? 0 : -4 },
-                  transition: {
-                    duration: shouldReduceMotion ? 0.12 : 0.2,
-                    ease: shouldReduceMotion ? "easeOut" : ([0.16, 1, 0.3, 1] as const),
-                  },
-                } as const
+      {visible.length === 0 ? (
+        <EmptyState
+          icon={Search}
+          tone="neutral"
+          title="No audit entries match"
+          description="Try another actor, action, entity or date range."
+          className="mt-6"
+        />
+      ) : (
+        <div className="mt-5 overflow-hidden rounded-[20px] bg-card shadow-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[190px]">When</TableHead>
+                <TableHead className="w-[150px]">Actor</TableHead>
+                <TableHead className="w-[210px]">Action</TableHead>
+                <TableHead className="w-[160px]">Entity</TableHead>
+                <TableHead>Summary</TableHead>
+                <TableHead className="w-20" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((entry) => (
+                <TableRow
+                  key={entry.id}
+                  className="cursor-pointer"
+                  onClick={() => setSelected(entry)}
+                >
+                  <TableCell className="text-muted-foreground tabular-nums">
+                    {dateFormat.format(new Date(entry.created_at))}
+                  </TableCell>
+                  <TableCell>{entry.actor?.name ?? "System"}</TableCell>
+                  <TableCell>
+                    <span
+                      className={cn(
+                        "inline-flex max-w-[200px] items-center gap-1.5 truncate rounded-full border px-2.5 py-0.5 text-sm",
+                        toneSoft[actionTone(entry.action)],
+                      )}
+                    >
+                      {entry.action}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {entry.entity_type.replaceAll("_", " ")}
+                  </TableCell>
+                  <TableCell className="max-w-[420px] text-pretty">{entry.summary}</TableCell>
+                  <TableCell>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Open entry"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setSelected(entry)
+                      }}
+                    >
+                      <ChevronRight aria-hidden="true" className="size-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-                return [
-                  <motion.tr
-                    key={entry.id}
-                    {...rowMotion}
-                    className="border-b border-border/70 transition-colors hover:bg-muted/40"
-                  >
-                    <TableCell className="text-muted-foreground tabular-nums">
-                      {dateFormat.format(new Date(entry.created_at))}
-                    </TableCell>
-                    <TableCell>{entry.actor?.name ?? "System"}</TableCell>
-                    <TableCell className="font-medium">{entry.action}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {entry.entity_type.replaceAll("_", " ")}
-                    </TableCell>
-                    <TableCell className="max-w-[420px] text-pretty">{entry.summary}</TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-label={expanded ? "Hide details" : "Show details"}
-                        onClick={() => setExpandedId(expanded ? null : entry.id)}
-                        className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
+      <Sheet
+        open={selected !== null}
+        onOpenChange={(next) => {
+          if (!next) setSelected(null)
+        }}
+      >
+        <SheetContent className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-[560px]">
+          {selected ? (
+            <>
+              <SheetHeader>
+                <SheetTitle className="truncate pr-8">{selected.summary}</SheetTitle>
+                <SheetDescription>
+                  {dateFormat.format(new Date(selected.created_at))} ·{" "}
+                  {selected.actor?.name ?? "System"}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4">
+                <dl className="grid gap-4 text-sm">
+                  <div>
+                    <dt className="text-muted-foreground">Action</dt>
+                    <dd className="mt-1">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm",
+                          toneSoft[actionTone(selected.action)],
+                        )}
                       >
-                        <ChevronDown
-                          aria-hidden="true"
-                          className={cn("size-4 transition-transform", expanded && "rotate-180")}
-                        />
-                      </button>
-                    </TableCell>
-                  </motion.tr>,
-                  ...(expanded
-                    ? [
-                        <motion.tr
-                          key={`${entry.id}-details`}
-                          {...rowMotion}
-                          className="border-b border-border/70 bg-muted/30"
-                        >
-                          <TableCell colSpan={6}>
-                            <div className="grid gap-3 text-sm">
-                              <p>
-                                <span className="text-muted-foreground">Entity id: </span>
-                                <span className="font-mono">{entry.entity_id ?? "—"}</span>
-                              </p>
-                              <div>
-                                <p className="mb-1 text-muted-foreground">Changes</p>
-                                <pre className="overflow-x-auto rounded-2xl bg-background p-3 font-mono text-sm ring-1 ring-border">
-                                  {JSON.stringify(entry.changes, null, 2)}
-                                </pre>
-                              </div>
-                            </div>
-                          </TableCell>
-                        </motion.tr>,
-                      ]
-                    : []),
-                ]
-              })}
-            </AnimatePresence>
-          </TableBody>
-        </Table>
+                        {selected.action}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Entity</dt>
+                    <dd className="mt-1 font-medium">
+                      {selected.entity_type.replaceAll("_", " ")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Entity id</dt>
+                    <dd className="mt-1 font-mono text-sm">{selected.entity_id ?? "—"}</dd>
+                  </div>
+                </dl>
 
-        {visible.length === 0 ? (
-          <p className="px-6 py-10 text-center text-sm text-muted-foreground">
-            No audit entries match that search.
-          </p>
-        ) : null}
-      </div>
+                <div className="mt-6">
+                  <p className="mb-2 text-sm text-muted-foreground">Changes</p>
+                  <pre className="overflow-x-auto rounded-2xl bg-muted/40 p-4 font-mono text-sm ring-1 ring-border">
+                    {JSON.stringify(selected.changes, null, 2)}
+                  </pre>
+                </div>
+
+                {selectedHref ? (
+                  <Link
+                    href={selectedHref}
+                    className={cn(buttonVariants({ variant: "outline" }), "mt-6")}
+                  >
+                    Open entity
+                  </Link>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

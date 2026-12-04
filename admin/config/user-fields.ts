@@ -24,17 +24,6 @@ export const USER_FIELDS: readonly FieldGroup[] = [
       },
     ],
   },
-  {
-    title: "Security",
-    fields: [
-      {
-        name: "security_note",
-        label: "Password and MFA",
-        control: "note",
-        text: "Password reset and MFA reset are audited admin actions. Both are not built yet.",
-      },
-    ],
-  },
 ]
 
 export const INVITE_FIELDS: readonly FieldGroup[] = [
