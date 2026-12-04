@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { addEnquiryNote, patchEnquiry } from "@/lib/api/enquiries"
+import { addEnquiryNote, deleteEnquiry, patchEnquiry } from "@/lib/api/enquiries"
 import type { EnquiryDetail, EnquiryNote, EnquiryPatch } from "@/lib/api/types"
 import { actionFailure, type ActionResult } from "./result"
 
@@ -17,6 +17,21 @@ export async function saveEnquiry(input: {
     revalidatePath(input.path)
 
     return { ok: true, data: enquiry }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+export async function removeEnquiry(input: {
+  id: string
+  path: string
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    await deleteEnquiry(input.id)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: { id: input.id } }
   } catch (error) {
     return actionFailure(error)
   }

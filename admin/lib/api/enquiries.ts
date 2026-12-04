@@ -1,7 +1,7 @@
 import "server-only"
 
-import { authedRequest } from "./server"
-import type { EnquiryDetail, EnquiryList, EnquiryNote, EnquiryPatch } from "./types"
+import { authedRequest, authedRequestText } from "./server"
+import type { EnquiryDetail, EnquiryList, EnquiryNote, EnquiryPatch, EnquiryStatus } from "./types"
 
 const ENQUIRIES_PATH = "/admin/enquiries"
 const PAGE_LIMIT = 100
@@ -37,9 +37,38 @@ export async function patchEnquiry(id: string, patch: EnquiryPatch): Promise<Enq
   return authedRequest<EnquiryDetail>(`${ENQUIRIES_PATH}/${id}`, { method: "PATCH", body: patch })
 }
 
+export async function deleteEnquiry(id: string): Promise<void> {
+  await authedRequest<void>(`${ENQUIRIES_PATH}/${id}`, { method: "DELETE" })
+}
+
 export async function addEnquiryNote(id: string, body: string): Promise<EnquiryNote> {
   return authedRequest<EnquiryNote>(`${ENQUIRIES_PATH}/${id}/notes`, {
     method: "POST",
     body: { body },
   })
+}
+
+export type EnquiryExportQuery = {
+  status?: EnquiryStatus
+  q?: string
+  from?: string
+  to?: string
+}
+
+/** Download the same rows the inbox shows, as an RFC 4180 CSV. */
+export async function exportEnquiries(
+  query: EnquiryExportQuery = {},
+): Promise<{ text: string; filename: string }> {
+  const params = new URLSearchParams()
+
+  if (query.status) params.set("status", query.status)
+  if (query.q) params.set("q", query.q)
+  if (query.from) params.set("from", query.from)
+  if (query.to) params.set("to", query.to)
+
+  const suffix = params.size > 0 ? `?${params.toString()}` : ""
+  const { text, disposition } = await authedRequestText(`${ENQUIRIES_PATH}/export${suffix}`)
+  const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? "enquiries.csv"
+
+  return { text, filename }
 }
