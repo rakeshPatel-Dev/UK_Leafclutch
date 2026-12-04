@@ -30,7 +30,7 @@ function keywordLabel(keyword: string): string {
   return KEYWORD_LABELS[keyword] ?? sentenceCase(keyword)
 }
 
-/** Ctrl/⌘ + K palette: a page, then the sections and records inside it. */
+/** Ctrl/⌘ + K palette: a page, then the useful sections and settings inside it. */
 export function CommandSearch() {
   const router = useRouter()
   const user = useSession()

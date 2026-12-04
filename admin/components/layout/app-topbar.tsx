@@ -19,7 +19,7 @@ export function AppTopbar() {
   const current = findNavItem(pathname)
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b bg-background px-4 lg:px-8">
+    <header className="sticky top-3 z-20 mx-4 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-3xl bg-card px-3 shadow-card sm:px-4 lg:mx-6">
       <SidebarTrigger className="-ml-1 size-9 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" />
       <Separator orientation="vertical" className="h-5" />
       <Breadcrumb>

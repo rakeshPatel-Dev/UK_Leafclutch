@@ -17,7 +17,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { useSession } from "@/components/providers/session-provider"
-import { navForRole } from "@/config/navigation"
+import { isActivePath, navForRole } from "@/config/navigation"
 import { cn } from "@/lib/utils"
 
 export function AppSidebar() {
@@ -34,11 +34,11 @@ export function AppSidebar() {
           className="flex items-center gap-3 rounded-2xl px-2 py-2 outline-hidden group-data-[collapsible=icon]:px-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-sidebar-accent text-brand-green ring-1 ring-sidebar-border group-data-[collapsible=icon]:size-9">
-            <BrandMark className="size-7 group-data-[collapsible=icon]:size-5" />
+            <BrandMark className="size-10 group-data-[collapsible=icon]:size-8" />
           </span>
           <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-base font-semibold tracking-[-0.01em]">Leafclutch</span>
-            <span className="truncate text-sm text-sidebar-foreground/65">UK content</span>
+            <span className="truncate text-sm text-sidebar-foreground/65">UK CMS</span>
           </span>
         </Link>
       </SidebarHeader>
@@ -52,7 +52,7 @@ export function AppSidebar() {
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
                 {group.items.map((item) => {
-                  const active = pathname === item.href
+                  const active = isActivePath(pathname, item.href)
 
                   return (
                     <SidebarMenuItem key={item.href}>

@@ -29,6 +29,7 @@ const PAGE_KEYWORDS: Record<string, readonly string[]> = {
   "/media": ["images", "files", "alt text", "uploads", "assets"],
   "/legal": ["privacy", "cookies", "terms", "accessibility", "policies", "gdpr"],
   "/enquiries": ["inbox", "messages", "leads", "contact form", "status"],
+  "/approvals": ["review", "client approval", "proof", "publish", "expiry"],
   "/settings": ["company", "contact", "opening hours", "registration", "footer", "seo"],
   "/users": ["staff", "team", "roles", "invites", "accounts"],
   "/audit": ["history", "log", "changes", "who changed"],
