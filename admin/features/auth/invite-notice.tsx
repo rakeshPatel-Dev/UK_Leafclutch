@@ -37,7 +37,7 @@ export function InviteNotice({ state }: { state: InviteNoticeState }) {
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="w-full max-w-md rounded-4xl border bg-card p-8 shadow-sm">
+      <div className="w-full max-w-md rounded-[24px] bg-card p-8 shadow-card">
         <Image
           src="/brand/leafclutch.png"
           alt="Leafclutch"

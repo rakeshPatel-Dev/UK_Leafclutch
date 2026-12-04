@@ -230,7 +230,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-4xl border bg-card shadow-sm lg:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="grid w-full max-w-5xl overflow-hidden rounded-[20px] bg-card shadow-card lg:grid-cols-[minmax(0,1fr)_460px]">
         <aside className="hidden flex-col justify-between gap-12 border-r bg-muted/30 p-10 lg:flex">
           <BrandLockup />
 
