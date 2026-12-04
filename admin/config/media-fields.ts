@@ -45,7 +45,7 @@ export const MEDIA_FIELDS: readonly FieldGroup[] = [
         name: "storage_note",
         label: "Deleting a file",
         control: "note",
-        text: "Deleting is refused while a section, service, project, proof item or approval references the file. Deleting is not built yet.",
+        text: "Deleting is refused while a section, service, project, proof item or approval references the file. Remove references before deleting unused media.",
       },
     ],
   },

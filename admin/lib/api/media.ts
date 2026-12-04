@@ -10,6 +10,7 @@ import type {
   MediaPatch,
   MediaUploadRequest,
   MediaUploadResponse,
+  SignedUrl,
 } from "./types"
 
 const MEDIA_PATH = "/admin/media"
@@ -44,6 +45,11 @@ export async function patchMedia(id: string, patch: MediaPatch): Promise<Media> 
 
 export async function deleteMedia(id: string): Promise<void> {
   await authedRequest<void>(`${MEDIA_PATH}/${id}`, { method: "DELETE" })
+}
+
+/** Private evidence gets a short-lived signed URL; public media gets its public URL. */
+export async function readMediaUrl(id: string): Promise<SignedUrl> {
+  return authedRequest<SignedUrl>(`${MEDIA_PATH}/${id}/signed-url`)
 }
 
 export async function requestMediaUpload(body: MediaUploadRequest): Promise<MediaUploadResponse> {
