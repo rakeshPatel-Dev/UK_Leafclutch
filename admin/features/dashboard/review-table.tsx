@@ -1,6 +1,7 @@
 "use client"
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import Link from "next/link"
 import { useState } from "react"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { StatusBadge } from "@/components/shared/status-badge"
@@ -36,7 +37,7 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
   return (
     <section
       aria-labelledby="review-heading"
-      className="overflow-hidden rounded-4xl border bg-card"
+      className="overflow-hidden rounded-[20px] bg-card shadow-card"
     >
       <div className="flex flex-col gap-5 border-b px-6 py-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -65,18 +66,18 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                 onClick={() => setFilter(entry.id)}
                 className={cn(
                   "relative flex flex-1 items-center justify-center rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors sm:flex-none sm:px-4",
-                  selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  selected
+                    ? "text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {selected ? (
                   <motion.span
                     aria-hidden="true"
                     layoutId="review-filter-pill"
-                    className="absolute inset-0 rounded-full bg-card shadow-sm ring-1 ring-border/60"
+                    className="primary-depth absolute inset-0 rounded-full shadow-button"
                     transition={
-                      reduceMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 420, damping: 36, mass: 0.7 }
+                      reduceMotion ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.45 }
                     }
                   />
                 ) : null}
@@ -85,7 +86,7 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                   <span
                     className={cn(
                       "ml-2 text-sm tabular-nums",
-                      selected ? "text-muted-foreground" : "text-muted-foreground/80",
+                      selected ? "text-primary-foreground/75" : "text-muted-foreground/80",
                     )}
                   >
                     {count}
@@ -110,6 +111,9 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
               <TableHead>Status</TableHead>
               <TableHead className="hidden xl:table-cell">Owner</TableHead>
               <TableHead className="pr-6 text-right">Updated</TableHead>
+              <TableHead className="pr-6 text-right">
+                <span className="sr-only">Action</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -127,7 +131,14 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                   }}
                   className="border-b border-border/70 transition-colors hover:bg-muted/40"
                 >
-                  <TableCell className="pl-6 font-medium">{item.title}</TableCell>
+                  <TableCell className="pl-6 font-medium">
+                    <Link
+                      href={item.href}
+                      className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      {item.title}
+                    </Link>
+                  </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">
                     {item.section}
                   </TableCell>
@@ -140,12 +151,20 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                   <TableCell className="pr-6 text-right whitespace-nowrap text-muted-foreground tabular-nums">
                     {item.updated}
                   </TableCell>
+                  <TableCell className="pr-6 text-right">
+                    <Link
+                      href={item.href}
+                      className="text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      Open
+                    </Link>
+                  </TableCell>
                 </motion.tr>
               ))}
             </AnimatePresence>
             {visible.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
                   Nothing in this view.
                 </TableCell>
               </TableRow>
@@ -163,12 +182,23 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
         {(item) => (
           <div>
             <div className="flex items-start justify-between gap-4">
-              <p className="text-[15px] font-medium">{item.title}</p>
+              <Link
+                href={item.href}
+                className="rounded-sm text-[15px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {item.title}
+              </Link>
               <StatusBadge status={item.status} className="shrink-0" />
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               {item.section} · {item.owner} · {item.updated}
             </p>
+            <Link
+              href={item.href}
+              className="mt-3 inline-flex text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              Open item
+            </Link>
           </div>
         )}
       </AnimatedList>

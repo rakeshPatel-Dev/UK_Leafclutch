@@ -7,7 +7,7 @@ import { contentState } from "@/lib/content-state"
 import { asFormValues, asString } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
 import type { ContentStatus } from "./types"
-import { listApprovals } from "./approvals"
+import { loadApprovalTargets, listApprovals, type ApprovalTarget } from "./approvals"
 import { listAudit } from "./audit"
 import { contentValues, listContent, readContent } from "./content"
 import { listEnquiries } from "./enquiries"
@@ -16,6 +16,7 @@ import type { Collection } from "./types"
 export type ReviewItem = {
   id: string
   title: string
+  href: string
   section: string
   status: ContentStatus
   owner: string
@@ -24,8 +25,9 @@ export type ReviewItem = {
 
 export type ExpiringApproval = {
   id: string
-  name: string
-  kind: string
+  recordTitle: string
+  recordKind: string
+  href: string
   expires: string
   daysLeft: number
 }
@@ -96,6 +98,28 @@ function titleFor(collection: Collection, values: FormValues): string {
   }
 }
 
+function hrefFor(collection: Collection, id: string): string {
+  switch (collection) {
+    case "projects":
+      return `/projects/${id}`
+    case "services":
+    case "service-categories":
+      return "/services"
+    case "proof-items":
+      return "/proof"
+    case "faqs":
+      return "/faqs"
+    case "legal-pages":
+      return "/legal"
+    case "page-sections":
+      return "/sections"
+    case "products":
+      return "/services"
+    case "site-settings":
+      return "/settings"
+  }
+}
+
 function timeAgo(iso: string): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ""
@@ -138,6 +162,7 @@ async function loadReviewItems(): Promise<ReviewItem[]> {
           return {
             id: item.id,
             title: titleFor(collection, asFormValues(contentValues(detail))),
+            href: hrefFor(collection, item.id),
             section,
             status: item.draft_state,
             owner: item.updated_by?.name ?? "Unknown",
@@ -158,12 +183,20 @@ export async function loadDashboard(): Promise<DashboardData> {
   const since = new Date()
   since.setDate(since.getDate() - 30)
 
-  const [awaitingReview, enquiries, approvals, recent] = await Promise.all([
+  const [awaitingReview, enquiries, approvals, recent, approvalTargets] = await Promise.all([
     loadReviewItems(),
     listEnquiries(),
     listApprovals("active"),
     listAudit(),
+    loadApprovalTargets(),
   ])
+
+  const targetByVersion = new Map<string, ApprovalTarget>()
+  for (const target of approvalTargets) {
+    for (const versionId of target.versionIds) {
+      targetByVersion.set(versionId, target)
+    }
+  }
 
   const newEnquiries = enquiries.filter((enquiry) => enquiry.status === "New").length
 
@@ -173,11 +206,26 @@ export async function loadDashboard(): Promise<DashboardData> {
       const daysLeft = daysUntil(approval.expires_on)
       if (daysLeft < 0 || daysLeft > 14) return []
 
+      const versionId = approval.project_version_id ?? approval.proof_item_version_id ?? null
+      const target = versionId ? targetByVersion.get(versionId) : undefined
+      const recordKind =
+        target?.collection === "projects"
+          ? "Project approval"
+          : target?.collection === "proof-items"
+            ? "Proof approval"
+            : "Client approval"
+
       return [
         {
           id: approval.id,
-          name: approval.approved_by,
-          kind: "Client approval",
+          recordTitle: target?.title ?? "Approved content",
+          recordKind,
+          href:
+            target?.collection === "projects"
+              ? `/projects/${target.id}`
+              : target?.collection === "proof-items"
+                ? "/proof"
+                : "/approvals",
           expires: dateFormat.format(new Date(`${approval.expires_on}T00:00:00Z`)),
           daysLeft,
         },
