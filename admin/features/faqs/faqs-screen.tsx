@@ -34,7 +34,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
         return {
           record,
-          values: { collection: "faqs", question: "", answer: "" },
+          values: { collection: "faqs", question: "Untitled FAQ", answer: "Not set" },
         }
       },
     },

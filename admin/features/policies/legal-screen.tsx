@@ -13,6 +13,7 @@ export function LegalScreen({ legal }: { legal: LoadedCollection }) {
       path: "/legal",
       label: "Legal pages",
       singular: "legal page",
+      requiresLegalApproval: true,
       records: legal.records,
       values: legal.values,
       title: (values) => asString(values.title),

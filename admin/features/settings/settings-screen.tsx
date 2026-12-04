@@ -10,21 +10,13 @@ import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { saveContentDraft } from "@/lib/actions/content"
 import type { LoadedSingleton } from "@/lib/api/content"
-import { contentState, contentStateLabel, type ContentState } from "@/lib/content-state"
+import { CONTENT_STATE_TONES, contentState, contentStateLabel } from "@/lib/content-state"
 import { cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
 import type { SettingsTabId } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
-import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const TAB_IDS = SETTINGS_TABS.map((tab) => tab.id)
-
-const CONTENT_TONES: Record<ContentState, Tone> = {
-  draft: "neutral",
-  in_review: "warning",
-  published: "success",
-  unpublished_changes: "warning",
-}
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]
 
@@ -47,6 +39,31 @@ function splitByTab(full: FormValues): Record<SettingsTabId, FormValues> {
   return Object.fromEntries(
     SETTINGS_TABS.map((tab) => [tab.id, pick(full, fieldNames(tab))]),
   ) as Record<SettingsTabId, FormValues>
+}
+
+function isFilled(value: unknown): boolean {
+  if (value === undefined || value === null) return false
+  if (typeof value === "string") return value.trim().length > 0
+  if (Array.isArray(value)) return value.length > 0
+  return true
+}
+
+function tabComplete(tab: SettingsTab, values: FormValues): boolean {
+  return tab.groups.every((group) =>
+    group.fields
+      .filter((field) => field.required || field.requiredAtPublish)
+      .every((field) => isFilled(getFieldValue(values, field.name))),
+  )
+}
+
+function changedFields(tab: SettingsTab, values: FormValues, saved: FormValues): number {
+  return tab.groups
+    .flatMap((group) => group.fields)
+    .filter(
+      (field) =>
+        JSON.stringify(getFieldValue(values, field.name)) !==
+        JSON.stringify(getFieldValue(saved, field.name)),
+    ).length
 }
 
 export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
@@ -143,8 +160,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         title={activeTab.title}
         description={activeTab.description}
         badge={contentStateLabel(state)}
-        badgeTone={CONTENT_TONES[state]}
-        meta={`Updated by ${settings.record.updatedBy} · ${settings.record.updatedAt}`}
+        badgeTone={CONTENT_STATE_TONES[state]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -159,6 +175,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
+        }
+        footer={
+          <p className="text-sm text-muted-foreground tabular-nums">
+            Updated by {settings.record.updatedBy} · {settings.record.updatedAt}
+          </p>
         }
       />
 
@@ -178,7 +199,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               role="tablist"
               aria-label="Site settings"
               aria-orientation={verticalTabs ? "vertical" : "horizontal"}
-              className="flex w-max gap-1 rounded-full bg-muted p-1 lg:w-full lg:flex-col lg:rounded-3xl lg:p-2"
+              className="flex w-max gap-1 rounded-full border border-border/60 bg-card p-1 shadow-card lg:w-full lg:flex-col lg:rounded-3xl lg:p-2"
             >
               <LayoutGroup id="settings-tabs">
                 {SETTINGS_TABS.map((tab) => {
@@ -200,7 +221,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
                       onClick={() => setActive(tab.id)}
                       onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
                       className={cn(
-                        "relative rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
+                        "relative cursor-pointer rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
                         selected
                           ? "text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground",
@@ -208,18 +229,24 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
                     >
                       {selected ? <TabIndicator layoutId="settings-tab-pill" /> : null}
                       <span className="relative z-10">{tab.title}</span>
-                      {dirty[tab.id] ? (
-                        <>
-                          <motion.span
-                            aria-hidden="true"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ duration: reduceMotion ? 0 : 0.18 }}
-                            className="absolute bottom-1 left-1/2 z-10 h-0.75 w-4 -translate-x-1/2 rounded-full bg-warning lg:top-1/2 lg:bottom-auto lg:left-2 lg:h-4 lg:w-0.75 lg:translate-x-0 lg:-translate-y-1/2"
-                          />
-                          <span className="sr-only">Unsaved changes</span>
-                        </>
-                      ) : null}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute bottom-1 left-1/2 z-10 h-0.75 w-4 -translate-x-1/2 rounded-full lg:top-1/2 lg:bottom-auto lg:left-2 lg:h-4 lg:w-0.75 lg:translate-x-0 lg:-translate-y-1/2",
+                          dirty[tab.id]
+                            ? "bg-warning"
+                            : tabComplete(tab, values[tab.id])
+                              ? "bg-success"
+                              : "bg-border",
+                        )}
+                      />
+                      <span className="sr-only">
+                        {dirty[tab.id]
+                          ? "Unsaved changes"
+                          : tabComplete(tab, values[tab.id])
+                            ? "Complete"
+                            : "Incomplete"}
+                      </span>
                     </button>
                   )
                 })}
@@ -247,6 +274,26 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               onChange={(next) => setValues((current) => ({ ...current, [active]: next }))}
             />
           </motion.div>
+
+          {dirty[active] ? (
+            <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card/95 p-3 shadow-pop backdrop-blur">
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {changedFields(activeTab, values[active], saved[active])} unsaved{" "}
+                {changedFields(activeTab, values[active], saved[active]) === 1
+                  ? "change"
+                  : "changes"}{" "}
+                in this section
+              </p>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" disabled={pending} onClick={discard}>
+                  Discard
+                </Button>
+                <Button type="button" disabled={pending} onClick={save}>
+                  {pending ? "Saving…" : "Save changes"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

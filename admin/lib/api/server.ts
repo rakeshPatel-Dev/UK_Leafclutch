@@ -2,7 +2,7 @@ import "server-only"
 
 import { readSupabaseAccessToken } from "@/lib/auth/server"
 import { ApiError } from "./errors"
-import { apiRequest, type ApiRequestOptions } from "./http"
+import { apiRequest, apiRequestText, type ApiRequestOptions } from "./http"
 
 /**
  * Call the FastAPI contract with the signed-in staff member's token.
@@ -14,6 +14,22 @@ export async function authedRequest<T>(
   path: string,
   options: Omit<ApiRequestOptions, "token"> = {},
 ): Promise<T> {
+  const token = await requireToken()
+
+  return apiRequest<T>(path, { ...options, token })
+}
+
+/** Same transport as `authedRequest`, for text responses such as CSV. */
+export async function authedRequestText(
+  path: string,
+  options: Omit<ApiRequestOptions, "token"> = {},
+): Promise<{ text: string; contentType: string | null; disposition: string | null }> {
+  const token = await requireToken()
+
+  return apiRequestText(path, { ...options, token })
+}
+
+async function requireToken(): Promise<string> {
   const token = await readSupabaseAccessToken()
 
   if (!token) {
@@ -24,5 +40,5 @@ export async function authedRequest<T>(
     })
   }
 
-  return apiRequest<T>(path, { ...options, token })
+  return token
 }

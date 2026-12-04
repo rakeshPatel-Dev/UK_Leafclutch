@@ -54,7 +54,7 @@ function readPayload(text: string): unknown {
  * access token in, and the response is returned unchanged. Non-idempotent
  * writes are never retried here; the caller decides when a retry is safe.
  */
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+async function sendRequest(path: string, options: ApiRequestOptions): Promise<Response> {
   const headers = new Headers({
     Accept: "application/json",
     ...options.headers,
@@ -100,15 +100,34 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   const requestId = response.headers.get("X-Request-ID") ?? undefined
 
+  if (!response.ok) {
+    const payload = readPayload(await response.text())
+    throw toApiError(response.status, payload, requestId)
+  }
+
+  return response
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const response = await sendRequest(path, options)
+
   if (response.status === 204) {
     return undefined as T
   }
 
-  const payload = readPayload(await response.text())
+  return readPayload(await response.text()) as T
+}
 
-  if (!response.ok) {
-    throw toApiError(response.status, payload, requestId)
+/** Read a binary or text response such as the enquiries CSV export. */
+export async function apiRequestText(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<{ text: string; contentType: string | null; disposition: string | null }> {
+  const response = await sendRequest(path, options)
+
+  return {
+    text: await response.text(),
+    contentType: response.headers.get("Content-Type"),
+    disposition: response.headers.get("Content-Disposition"),
   }
-
-  return payload as T
 }

@@ -5,7 +5,7 @@ import { connection } from "next/server"
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { ContentRecord, ContentState } from "@/lib/content-state"
 import { contentState } from "@/lib/content-state"
-import { asFormValues } from "@/lib/forms"
+import { asFormValues, isFormValues } from "@/lib/forms"
 import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import type { FormValues } from "@/lib/types/forms"
 import { ApiError } from "./errors"
@@ -16,6 +16,8 @@ import type {
   ContentItemList,
   ContentItemSummary,
   ContentVersion,
+  ContentVersionList,
+  ContentVersionSummary,
 } from "./types"
 
 const CONTENT_PATH = "/admin/content"
@@ -47,6 +49,7 @@ export function toRecord(item: ContentItemSummary): ContentRecord {
     draft_version_id: item.draft_version_id ?? null,
     published_version_id: item.published_version_id ?? null,
     kind: item.kind ?? null,
+    approval: item.approval ?? null,
     updatedBy: item.updated_by?.name ?? "Unknown",
     updatedAt: formatUpdated(item.updated_at),
   }
@@ -185,8 +188,19 @@ export async function saveDraft(
 ): Promise<ContentVersion> {
   return authedRequest<ContentVersion>(`${CONTENT_PATH}/${collection}/${id}/draft`, {
     method: "PUT",
-    body: { data, expected_version_id: expectedVersionId },
+    body: { data: contentPayload(data), expected_version_id: expectedVersionId },
   })
+}
+
+/** The contract stores an unset optional string as `null`; `""` fails `NonEmptyStr`. */
+function contentPayload(data: FormValues): FormValues {
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => {
+      if (typeof value === "string" && value.trim() === "") return [key, null]
+      if (isFormValues(value)) return [key, contentPayload(value)]
+      return [key, value]
+    }),
+  )
 }
 
 export async function createContent(
@@ -197,8 +211,12 @@ export async function createContent(
 ): Promise<ContentItemDetail> {
   return authedRequest<ContentItemDetail>(`${CONTENT_PATH}/${collection}`, {
     method: "POST",
-    body: { data, slug: slug ?? null, kind: kind ?? null },
+    body: { data: contentPayload(data), slug: slug ?? null, kind: kind ?? null },
   })
+}
+
+export async function deleteContent(collection: Collection, id: string): Promise<void> {
+  await authedRequest<void>(`${CONTENT_PATH}/${collection}/${id}`, { method: "DELETE" })
 }
 
 export async function publishContent(
@@ -227,4 +245,43 @@ export async function unpublishContent(
   return authedRequest<ContentItemDetail>(`${CONTENT_PATH}/${collection}/${id}/unpublish`, {
     method: "POST",
   })
+}
+
+export async function rollbackContent(
+  collection: Collection,
+  id: string,
+  versionId: string,
+): Promise<ContentItemDetail> {
+  return authedRequest<ContentItemDetail>(`${CONTENT_PATH}/${collection}/${id}/rollback`, {
+    method: "POST",
+    body: { version_id: versionId },
+  })
+}
+
+export async function approveLegalPage(id: string, versionId: string): Promise<ContentItemDetail> {
+  return authedRequest<ContentItemDetail>(`/admin/legal-pages/${id}/approve`, {
+    method: "POST",
+    body: { version_id: versionId },
+  })
+}
+
+export async function listVersions(
+  collection: Collection,
+  id: string,
+): Promise<ContentVersionSummary[]> {
+  const items: ContentVersionSummary[] = []
+  let cursor: string | null = null
+
+  do {
+    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
+    if (cursor) query.set("cursor", cursor)
+
+    const page = await authedRequest<ContentVersionList>(
+      `${CONTENT_PATH}/${collection}/${id}/versions?${query.toString()}`,
+    )
+    items.push(...page.items)
+    cursor = page.next_cursor
+  } while (cursor)
+
+  return items
 }

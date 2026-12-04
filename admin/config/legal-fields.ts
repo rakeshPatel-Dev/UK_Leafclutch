@@ -47,7 +47,7 @@ export const LEGAL_PAGE_GROUPS: readonly FieldGroup[] = [
         name: "approval_note",
         label: "Two-person approval",
         control: "note",
-        text: "A legal page can only publish when the current draft carries an approval from a different member of staff. Approving and publishing are not built yet.",
+        text: "A legal page can only publish when the current draft carries an approval from a different member of staff. Approval creates a new version, so approve again after edits.",
       },
     ],
   },

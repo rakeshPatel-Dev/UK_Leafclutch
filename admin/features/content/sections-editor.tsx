@@ -145,7 +145,6 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         description={activeDefinition.description}
         badge={contentStateLabel(activeMeta.status)}
         badgeTone={SECTION_TONES[activeMeta.status]}
-        meta={`Revision ${activeMeta.revision} · ${activeMeta.updatedBy} · ${activeMeta.updatedAt}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -165,6 +164,11 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
             </Button>
           </div>
         }
+        footer={
+          <p className="text-sm text-muted-foreground tabular-nums">
+            Revision {activeMeta.revision} · {activeMeta.updatedBy} · {activeMeta.updatedAt}
+          </p>
+        }
       />
 
       {error ? (
@@ -183,7 +187,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               role="tablist"
               aria-label="Page sections"
               aria-orientation={verticalTabs ? "vertical" : "horizontal"}
-              className="flex w-max gap-1 rounded-full bg-muted p-1 lg:w-full lg:flex-col lg:rounded-3xl lg:p-2"
+              className="flex w-max gap-1 rounded-full border border-border/60 bg-card p-1 shadow-card lg:w-full lg:flex-col lg:rounded-3xl lg:p-2"
             >
               <LayoutGroup id="page-section-tabs">
                 {SECTION_KEYS.map((key) => {
@@ -205,7 +209,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
                       onClick={() => setActive(key)}
                       onKeyDown={(event) => handleTabKeyDown(event, key)}
                       className={cn(
-                        "relative rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
+                        "relative cursor-pointer rounded-full px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 lg:w-full",
                         selected
                           ? "text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground",

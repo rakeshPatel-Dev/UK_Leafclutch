@@ -73,9 +73,9 @@ function buildViews(
           values: {
             collection: "services",
             category_id: snapshot.records.categories?.[0]?.id ?? "",
-            title: "",
-            short_description: "",
-            long_description: "",
+            title: "Untitled service",
+            short_description: "Not set",
+            long_description: null,
             icon_media_id: null,
           },
         }
@@ -105,7 +105,11 @@ function buildViews(
         return {
           record: newRecord(id),
           slug: `untitled-${id.slice(0, 8)}`,
-          values: { collection: "service-categories", name: "", description: "" },
+          values: {
+            collection: "service-categories",
+            name: "Untitled category",
+            description: null,
+          },
         }
       },
     },

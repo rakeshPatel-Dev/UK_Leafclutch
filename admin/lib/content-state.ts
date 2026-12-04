@@ -1,4 +1,5 @@
-import type { ContentStatus } from "@/lib/api/types"
+import type { ApprovalSummary, ContentStatus } from "@/lib/api/types"
+import type { Tone } from "@/lib/tone"
 
 /**
  * What an editor sees, derived from the version pointers.
@@ -21,6 +22,8 @@ export type ContentRecord = VersionPointers & {
   slug: string
   /** Set on proof items, where the kind is fixed on the identity. */
   kind?: string | null
+  /** Client approval for the draft version, where the collection uses one. */
+  approval?: ApprovalSummary | null
   updatedBy: string
   updatedAt: string
 }
@@ -43,6 +46,14 @@ const LABELS: Record<ContentState, string> = {
   in_review: "In review",
   published: "Published",
   unpublished_changes: "Unpublished changes",
+}
+
+/** One tone per derived state, shared by every screen that shows a state. */
+export const CONTENT_STATE_TONES: Record<ContentState, Tone> = {
+  draft: "violet",
+  in_review: "warning",
+  published: "success",
+  unpublished_changes: "info",
 }
 
 export function contentStateLabel(state: ContentState): string {

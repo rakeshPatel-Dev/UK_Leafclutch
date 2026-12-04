@@ -3,16 +3,20 @@
 import { revalidatePath } from "next/cache"
 
 import {
+  approveLegalPage,
   createContent,
   contentValues,
+  deleteContent,
+  listVersions,
   publishContent,
   readContent,
+  rollbackContent,
   saveDraft,
   submitForReview,
   toRecord,
   unpublishContent,
 } from "@/lib/api/content"
-import type { Collection } from "@/lib/api/types"
+import type { Collection, ContentVersionSummary } from "@/lib/api/types"
 import type { ContentRecord } from "@/lib/content-state"
 import type { FormValues } from "@/lib/types/forms"
 import { actionFailure, type ActionResult } from "./result"
@@ -63,6 +67,22 @@ export async function createContentRecord(input: {
   }
 }
 
+export async function deleteContentRecord(input: {
+  collection: Collection
+  id: string
+  path: string
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    await deleteContent(input.collection, input.id)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: { id: input.id } }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
 export async function publishContentRecord(input: {
   collection: Collection
   id: string
@@ -99,13 +119,57 @@ export async function unpublishContentRecord(input: {
   collection: Collection
   id: string
   path: string
-}): Promise<ActionResult<ContentRecord>> {
+}): Promise<ActionResult<SavedRecord>> {
   try {
     const detail = await unpublishContent(input.collection, input.id)
 
     revalidatePath(input.path)
 
-    return { ok: true, data: toRecord(detail) }
+    return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function approveLegalPageRecord(input: {
+  id: string
+  versionId: string
+  path: string
+}): Promise<ActionResult<SavedRecord>> {
+  try {
+    const detail = await approveLegalPage(input.id, input.versionId)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function loadContentVersions(input: {
+  collection: Collection
+  id: string
+}): Promise<ActionResult<ContentVersionSummary[]>> {
+  try {
+    return { ok: true, data: await listVersions(input.collection, input.id) }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function rollbackContentRecord(input: {
+  collection: Collection
+  id: string
+  versionId: string
+  path: string
+}): Promise<ActionResult<SavedRecord>> {
+  try {
+    const detail = await rollbackContent(input.collection, input.id, input.versionId)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
   } catch (error) {
     return failure(error)
   }
