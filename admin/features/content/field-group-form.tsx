@@ -18,7 +18,7 @@ export function FieldGroupForm({
   onChange: (values: FormValues) => void
 }) {
   return (
-    <form className="@container h-full rounded-4xl border bg-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
+    <form className="@container h-full rounded-[20px] bg-card shadow-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {groups.map((group) => (
           <div

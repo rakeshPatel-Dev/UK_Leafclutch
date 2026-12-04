@@ -2,6 +2,7 @@
 
 import { LayoutGroup } from "framer-motion"
 import { useRef, type KeyboardEvent } from "react"
+import { CountUp } from "@/components/shared/count-up"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { cn } from "@/lib/utils"
 
@@ -12,12 +13,15 @@ export function ViewTabs({
   value,
   onChange,
   panelIdPrefix = "view-panel",
+  counts,
 }: {
   label: string
   views: readonly { id: string; label: string }[]
   value: string
   onChange: (id: string) => void
   panelIdPrefix?: string
+  /** Optional per-view record count shown in a fixed slot so tabs never shift. */
+  counts?: Record<string, number>
 }) {
   const refs = useRef(new Map<string, HTMLButtonElement>())
 
@@ -37,7 +41,7 @@ export function ViewTabs({
       role="tablist"
       aria-label={label}
       aria-orientation="horizontal"
-      className="flex w-max gap-1 rounded-full bg-muted p-1"
+      className="flex w-max gap-0.5 rounded-full border border-border/60 bg-card p-[5px] shadow-card"
     >
       <LayoutGroup id={`view-tabs-${label}`}>
         {views.map((entry) => {
@@ -59,14 +63,21 @@ export function ViewTabs({
               onClick={() => onChange(entry.id)}
               onKeyDown={handleKeyDown}
               className={cn(
-                "relative rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                "relative h-10 cursor-pointer rounded-full px-[18px] text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
                 selected
                   ? "text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               {selected ? <TabIndicator layoutId="view-tab-pill" /> : null}
-              <span className="relative z-10">{entry.label}</span>
+              <span className="relative z-10 flex items-center gap-1">
+                {entry.label}
+                {counts ? (
+                  <span className="w-6 shrink-0 text-center text-xs font-bold tabular-nums">
+                    <CountUp value={counts[entry.id] ?? 0} />
+                  </span>
+                ) : null}
+              </span>
             </button>
           )
         })}

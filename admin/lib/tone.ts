@@ -1,5 +1,5 @@
 /** Semantic colour roles. One tone per state keeps meaning stable across screens. */
-export type Tone = "neutral" | "info" | "success" | "warning" | "danger"
+export type Tone = "neutral" | "info" | "success" | "warning" | "danger" | "violet"
 
 /** Tinted surface for an icon chip or an illustration. */
 export const toneChip: Record<Tone, string> = {
@@ -8,6 +8,7 @@ export const toneChip: Record<Tone, string> = {
   success: "bg-success/10 text-success",
   warning: "bg-warning/10 text-warning",
   danger: "bg-destructive/10 text-destructive",
+  violet: "bg-violet/10 text-violet",
 }
 
 /** The tone as text only, for figures and inline status. */
@@ -17,6 +18,7 @@ export const toneText: Record<Tone, string> = {
   success: "text-success",
   warning: "text-warning",
   danger: "text-destructive",
+  violet: "text-violet",
 }
 
 /** A soft badge: border, tint and readable text together. */
@@ -26,4 +28,5 @@ export const toneSoft: Record<Tone, string> = {
   success: "border-success/20 bg-success/10 text-success",
   warning: "border-warning/20 bg-warning/10 text-warning",
   danger: "border-destructive/20 bg-destructive/10 text-destructive",
+  violet: "border-violet/20 bg-violet/10 text-violet",
 }

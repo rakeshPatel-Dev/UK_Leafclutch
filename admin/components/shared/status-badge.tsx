@@ -5,7 +5,7 @@ import { toneSoft } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const styles: Record<ContentStatus, { label: string; tone: Tone }> = {
-  draft: { label: "Draft", tone: "neutral" },
+  draft: { label: "Draft", tone: "violet" },
   in_review: { label: "In review", tone: "warning" },
   published: { label: "Published", tone: "success" },
   unpublished: { label: "Unpublished", tone: "info" },

@@ -10,10 +10,8 @@ export function TabIndicator({ layoutId }: { layoutId: string }) {
     <motion.span
       aria-hidden="true"
       layoutId={layoutId}
-      className="absolute inset-0 rounded-full bg-primary shadow-sm"
-      transition={
-        reduceMotion ? { duration: 0 } : { type: "tween", duration: 0.18, ease: [0.22, 1, 0.36, 1] }
-      }
+      className="primary-depth absolute inset-0 rounded-full shadow-button"
+      transition={reduceMotion ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.45 }}
     />
   )
 }
