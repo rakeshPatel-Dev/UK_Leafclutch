@@ -1,3 +1,61 @@
+const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeZone: "Europe/London",
+})
+
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/London",
+})
+
+const SHORT_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/London",
+})
+
+/** A civil or ISO date as `3 Dec 2026`. */
+export function formatDate(value: string | null | undefined, fallback = "—"): string {
+  if (!value) return fallback
+
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? fallback : DATE_FORMAT.format(date)
+}
+
+/** An ISO timestamp as `3 Dec 2026, 14:05`. */
+export function formatDateTime(value: string | null | undefined, fallback = "—"): string {
+  if (!value) return fallback
+
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? fallback : DATE_TIME_FORMAT.format(date)
+}
+
+/** A compact timestamp for record metadata: `3 Dec, 14:05`. */
+export function formatUpdated(value: string): string {
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime()) ? "" : SHORT_DATE_TIME_FORMAT.format(date)
+}
+
+/** Today's civil date in London, the contract's reference for approval expiry. */
+export function londonToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
+}
+
+/** Whole days from today (London) to a civil date; null when it has no date. */
+export function daysLeft(value: string | null | undefined): number | null {
+  if (!value) return null
+
+  const end = Date.parse(`${value.slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(end)) return null
+
+  const today = Date.parse(`${londonToday()}T00:00:00Z`)
+  return Math.round((end - today) / 86_400_000)
+}
+
 /** Half-hour slots for the working-hours and enquiry time pickers. */
 export const TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const value = `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`

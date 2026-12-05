@@ -1,6 +1,8 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { X, type LucideIcon } from "lucide-react"
+import { useRef } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,6 +24,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   pendingLabel,
+  confirmIcon: ConfirmIcon,
   pending = false,
   destructive = true,
   onConfirm,
@@ -33,11 +36,14 @@ export function ConfirmDialog({
   description: ReactNode
   confirmLabel: string
   pendingLabel?: string
+  confirmIcon: LucideIcon
   pending?: boolean
   destructive?: boolean
   onConfirm: () => void
   children?: ReactNode
 }) {
+  const confirmButtonRef = useRef<HTMLButtonElement>(null)
+
   return (
     <Dialog
       open={open}
@@ -45,7 +51,7 @@ export function ConfirmDialog({
         if (!pending) onOpenChange(next)
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" initialFocus={confirmButtonRef}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -53,11 +59,13 @@ export function ConfirmDialog({
         {children}
         <DialogFooter>
           <Button
+            ref={confirmButtonRef}
             type="button"
             variant="ghost"
             disabled={pending}
             onClick={() => onOpenChange(false)}
           >
+            <X aria-hidden="true" className="size-4" />
             Cancel
           </Button>
           <Button
@@ -66,6 +74,7 @@ export function ConfirmDialog({
             disabled={pending}
             onClick={onConfirm}
           >
+            <ConfirmIcon aria-hidden="true" className="size-4" />
             {pending ? (pendingLabel ?? "Working…") : confirmLabel}
           </Button>
         </DialogFooter>
