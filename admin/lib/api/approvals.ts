@@ -5,16 +5,10 @@ import { connection } from "next/server"
 import { asFormValues, asString } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
 import { contentValues, listContent, readContent } from "./content"
-import { authedRequest } from "./server"
+import { authedRequest, listAllPages } from "./server"
 import type { Approval, ApprovalCreate } from "./types"
 
 const APPROVALS_PATH = "/admin/approvals"
-const PAGE_LIMIT = 100
-
-type ApprovalList = {
-  items: Approval[]
-  next_cursor: string | null
-}
 
 /** A record whose draft version can carry a client approval. */
 export type ApprovalTarget = {
@@ -33,20 +27,7 @@ const TARGET_COLLECTIONS = ["projects", "proof-items"] as const
 export async function listApprovals(
   status?: "active" | "expired" | "revoked",
 ): Promise<Approval[]> {
-  const items: Approval[] = []
-  let cursor: string | null = null
-
-  do {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
-    if (status) query.set("status", status)
-    if (cursor) query.set("cursor", cursor)
-
-    const page = await authedRequest<ApprovalList>(`${APPROVALS_PATH}?${query.toString()}`)
-    items.push(...page.items)
-    cursor = page.next_cursor
-  } while (cursor)
-
-  return items
+  return listAllPages<Approval>(APPROVALS_PATH, status ? { status } : {})
 }
 
 export async function createApproval(body: ApprovalCreate): Promise<Approval> {

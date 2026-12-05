@@ -1,8 +1,19 @@
 "use client"
 
-import { useReducedMotion } from "framer-motion"
-import { BadgeCheck, ExternalLink, FileText, ShieldCheck } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import {
+  BadgeCheck,
+  ChevronDown,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  ShieldCheck,
+  ShieldOff,
+  X,
+} from "lucide-react"
 import { useState } from "react"
+import { Chip } from "@/components/shared/chip"
+import { DatePicker } from "@/components/shared/date-picker"
 import { useSession } from "@/components/providers/session-provider"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ExpiryMeter } from "@/components/shared/expiry-meter"
@@ -35,9 +46,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { RecordPickerDialog } from "@/features/content/record-picker-dialog"
+import { useActionToast } from "@/hooks/use-action-toast"
 import { recordApproval, revokeApprovalAction } from "@/lib/actions/approvals"
 import type { ApprovalTarget } from "@/lib/api/approvals"
 import type { Approval, ApprovalCreate, Media } from "@/lib/api/types"
+import { daysLeft, formatDate, londonToday } from "@/lib/time"
 import { toneSoft, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -47,27 +60,6 @@ const FILTERS = [
   { value: "Not active", label: "Not active" },
   { value: "Revoked", label: "Revoked" },
 ] as const
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeZone: "Europe/London",
-})
-
-function londonToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
-}
-
-function formatDate(value: string | null | undefined, fallback = "—"): string {
-  if (!value) return fallback
-  return dateFormat.format(new Date(`${value.slice(0, 10)}T00:00:00Z`))
-}
-
-function daysLeft(expires: string | null | undefined): number | null {
-  if (!expires) return null
-  const today = Date.parse(`${londonToday()}T00:00:00Z`)
-  const end = Date.parse(`${expires.slice(0, 10)}T00:00:00Z`)
-  return Math.round((end - today) / 86_400_000)
-}
 
 /**
  * `active` is computed by the API with the Europe/London civil-date rule, so the
@@ -104,7 +96,7 @@ export function ApprovalsScreen({
   const [selected, setSelected] = useState<Approval | null>(null)
   const [confirmRevoke, setConfirmRevoke] = useState<Approval | null>(null)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { trackResult } = useActionToast()
   const reduceMotion = useReducedMotion()
   const { role } = useSession()
   const isAdmin = role === "admin"
@@ -155,14 +147,12 @@ export function ApprovalsScreen({
     setApprovedBy("")
     setApprovedOn(londonToday())
     setExpiresOn("")
-    setError(null)
   }
 
   async function submit() {
     if (!target || !canSubmit) return
 
     setPending(true)
-    setError(null)
 
     const common = {
       approved_by: approvedBy.trim(),
@@ -174,14 +164,14 @@ export function ApprovalsScreen({
       target.collection === "projects"
         ? { ...common, project_version_id: target.versionId, proof_item_version_id: null }
         : { ...common, project_version_id: null, proof_item_version_id: target.versionId }
-    const result = await recordApproval({ approval, path: "/approvals" })
+    const result = await trackResult(recordApproval({ approval, path: "/approvals" }), {
+      pending: `Recording approval for ${target.title}…`,
+      success: `Approval recorded for ${target.title}`,
+    })
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setApprovals((current) => [result.data, ...current])
     setOpen(false)
@@ -192,17 +182,18 @@ export function ApprovalsScreen({
     if (!confirmRevoke || pending) return
 
     setPending(true)
-    setError(null)
 
-    const result = await revokeApprovalAction({ id: confirmRevoke.id, path: "/approvals" })
+    const versionId = confirmRevoke.project_version_id ?? confirmRevoke.proof_item_version_id ?? ""
+    const title = targetByVersion.get(versionId)?.title ?? "target"
+    const result = await trackResult(
+      revokeApprovalAction({ id: confirmRevoke.id, path: "/approvals" }),
+      { pending: `Revoking approval for ${title}…`, success: `Approval revoked for ${title}` },
+    )
     const revoked = confirmRevoke
     setPending(false)
     setConfirmRevoke(null)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setApprovals((current) =>
       current.map((entry) => (entry.id === revoked.id ? result.data : entry)),
@@ -229,15 +220,6 @@ export function ApprovalsScreen({
           ) : undefined
         }
       />
-
-      {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
@@ -266,9 +248,17 @@ export function ApprovalsScreen({
               : "Try another status."
           }
           className="mt-6"
+          action={
+            approvals.length > 0 ? (
+              <Button type="button" variant="outline" onClick={() => setFilter("all")}>
+                <X aria-hidden="true" className="size-4" />
+                Clear filter
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
-        <div className="mt-6 overflow-hidden rounded-[20px] bg-card shadow-card">
+        <div className="mt-6 overflow-hidden rounded-2xl bg-card shadow-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -283,60 +273,73 @@ export function ApprovalsScreen({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((row) => (
-                <TableRow key={row.approval.id}>
-                  <TableCell className="max-w-[240px] truncate font-medium">{row.title}</TableCell>
-                  <TableCell className="text-muted-foreground">{row.kind}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {row.approval.approved_by}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums">
-                    {formatDate(row.approval.approved_on)} →{" "}
-                    {formatDate(row.approval.expires_on, "No expiry")}
-                  </TableCell>
-                  <TableCell>
-                    {row.approval.revoked_at ? (
-                      <span className="text-sm text-muted-foreground">—</span>
-                    ) : (
-                      <ExpiryMeter days={row.days} />
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(row.approval)}
-                      className="max-w-[180px] truncate rounded-sm text-left text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                    >
-                      {evidenceById.get(row.approval.evidence_media_id)?.original_filename ??
-                        "Evidence removed"}
-                    </button>
-                  </TableCell>
-                  <TableCell>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm",
-                        toneSoft[row.state.tone],
+              <AnimatePresence initial={false} mode="popLayout">
+                {visible.map((row) => (
+                  <motion.tr
+                    key={row.approval.id}
+                    layout={!reduceMotion}
+                    initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                    transition={{
+                      duration: reduceMotion ? 0.12 : 0.2,
+                      ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
+                    }}
+                    className="border-b border-border/70 transition-colors hover:bg-muted/40"
+                  >
+                    <TableCell className="max-w-[240px] truncate font-medium">
+                      {row.title}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{row.kind}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {row.approval.approved_by}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {formatDate(row.approval.approved_on)} →{" "}
+                      {formatDate(row.approval.expires_on, "No expiry")}
+                    </TableCell>
+                    <TableCell>
+                      {row.approval.revoked_at ? (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      ) : (
+                        <ExpiryMeter days={row.days} />
                       )}
-                    >
-                      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                      {row.state.label}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {isAdmin && !row.approval.revoked_at ? (
-                      <Button
+                    </TableCell>
+                    <TableCell>
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => setConfirmRevoke(row.approval)}
+                        onClick={() => setSelected(row.approval)}
+                        className="inline-flex max-w-[180px] items-center gap-1.5 truncate rounded-sm text-left text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
                       >
-                        Revoke
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
+                        <FileText aria-hidden="true" className="size-4 shrink-0" />
+                        <span className="truncate">
+                          {evidenceById.get(row.approval.evidence_media_id)?.original_filename ??
+                            "Evidence removed"}
+                        </span>
+                      </button>
+                    </TableCell>
+                    <TableCell>
+                      <Chip tone={row.state.tone} dot>
+                        {row.state.label}
+                      </Chip>
+                    </TableCell>
+                    <TableCell>
+                      {isAdmin && !row.approval.revoked_at ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => setConfirmRevoke(row.approval)}
+                        >
+                          <ShieldOff aria-hidden="true" className="size-4" />
+                          Revoke
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  </motion.tr>
+                ))}
+              </AnimatePresence>
             </TableBody>
           </Table>
         </div>
@@ -348,7 +351,7 @@ export function ApprovalsScreen({
           if (!next) setSelected(null)
         }}
       >
-        <SheetContent className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]">
+        <SheetContent className="data-[side=right]:sm:max-w-[480px]">
           {selected ? (
             <>
               <SheetHeader>
@@ -412,7 +415,7 @@ export function ApprovalsScreen({
                     ) : null}
                   </div>
                 </dl>
-                <p className="mt-6 rounded-2xl bg-muted/40 p-4 text-sm text-pretty text-muted-foreground">
+                <p className="mt-6 rounded-lg bg-muted/40 p-4 text-sm text-pretty text-muted-foreground">
                   The permission is stored privately and opens through a short-lived signed link.
                 </p>
               </div>
@@ -441,9 +444,11 @@ export function ApprovalsScreen({
                 className="w-full justify-between px-4 font-normal"
                 onClick={() => setPicker("target")}
               >
+                <FolderOpen aria-hidden="true" className="size-4" />
                 <span className={cn("truncate", !target && "text-muted-foreground")}>
                   {target?.title ?? "Choose a project or proof item"}
                 </span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </Button>
             </div>
 
@@ -460,23 +465,17 @@ export function ApprovalsScreen({
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="approval-on">Approved on</Label>
-                <Input
-                  id="approval-on"
-                  type="date"
-                  value={approvedOn}
-                  onChange={(event) => setApprovedOn(event.target.value)}
-                />
+                <DatePicker id="approval-on" value={approvedOn} onChange={setApprovedOn} />
               </div>
             </div>
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="approval-expires">Expires on</Label>
-              <Input
+              <DatePicker
                 id="approval-expires"
-                type="date"
                 value={expiresOn}
-                min={approvedOn}
-                onChange={(event) => setExpiresOn(event.target.value)}
+                min={approvedOn || undefined}
+                onChange={setExpiresOn}
               />
               <p className="text-sm text-pretty text-muted-foreground">
                 Leave empty when the permission has no expiry.
@@ -498,9 +497,11 @@ export function ApprovalsScreen({
                 className="w-full justify-between px-4 font-normal"
                 onClick={() => setPicker("evidence")}
               >
+                <FileText aria-hidden="true" className="size-4" />
                 <span className={cn("truncate", !chosenEvidence && "text-muted-foreground")}>
                   {chosenEvidence?.original_filename ?? "Choose a private file"}
                 </span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </Button>
               <p className="text-sm text-pretty text-muted-foreground">
                 The signed permission or email, stored privately. Upload it in the media library
@@ -511,9 +512,11 @@ export function ApprovalsScreen({
 
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={pending} onClick={() => setOpen(false)}>
+              <X aria-hidden="true" className="size-4" />
               Cancel
             </Button>
             <Button type="button" disabled={!canSubmit} onClick={submit}>
+              <ShieldCheck aria-hidden="true" className="size-4" />
               {pending ? "Recording…" : "Record approval"}
             </Button>
           </DialogFooter>
@@ -577,9 +580,11 @@ export function ApprovalsScreen({
               disabled={pending}
               onClick={() => setConfirmRevoke(null)}
             >
+              <X aria-hidden="true" className="size-4" />
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={revoke}>
+              <ShieldOff aria-hidden="true" className="size-4" />
               {pending ? "Revoking…" : "Revoke"}
             </Button>
           </DialogFooter>
