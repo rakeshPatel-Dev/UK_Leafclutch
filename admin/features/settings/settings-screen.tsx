@@ -1,12 +1,14 @@
 "use client"
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { Save, Undo2 } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { useActionToast } from "@/hooks/use-action-toast"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { saveContentDraft } from "@/lib/actions/content"
 import type { LoadedSingleton } from "@/lib/api/content"
@@ -73,7 +75,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const [values, setValues] = useState(() => splitByTab(settings.values))
   const [saved, setSaved] = useState(() => splitByTab(settings.values))
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { trackResult } = useActionToast()
   const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
   const verticalTabs = useMediaQuery("(min-width: 1024px)")
@@ -100,23 +102,23 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
     if (pending) return
 
     setPending(true)
-    setError(null)
 
+    const tab = SETTINGS_TABS.find((entry) => entry.id === active)?.title ?? "Settings"
     const nextFull = { ...full, ...values[active] }
-    const result = await saveContentDraft({
-      collection: "site-settings",
-      id: settings.record.id,
-      data: nextFull,
-      expectedVersionId: versionId,
-      path: "/settings",
-    })
+    const result = await trackResult(
+      saveContentDraft({
+        collection: "site-settings",
+        id: settings.record.id,
+        data: nextFull,
+        expectedVersionId: versionId,
+        path: "/settings",
+      }),
+      { pending: `Saving ${tab} settings…`, success: `${tab} settings saved` },
+    )
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setFull(nextFull)
     setVersionId(result.data.draft_version_id)
@@ -169,9 +171,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               disabled={!dirty[active] || pending}
               onClick={discard}
             >
+              <Undo2 aria-hidden="true" className="size-4" />
               Discard
             </Button>
             <Button type="button" disabled={!dirty[active] || pending} onClick={save}>
+              <Save aria-hidden="true" className="size-4" />
               {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
@@ -182,15 +186,6 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
           </p>
         }
       />
-
-      {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
         <div className="min-w-0 lg:sticky lg:top-24">
@@ -276,7 +271,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
           </motion.div>
 
           {dirty[active] ? (
-            <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card/95 p-3 shadow-pop backdrop-blur">
+            <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card/95 p-3 shadow-pop backdrop-blur">
               <p className="text-sm text-muted-foreground tabular-nums">
                 {changedFields(activeTab, values[active], saved[active])} unsaved{" "}
                 {changedFields(activeTab, values[active], saved[active]) === 1
@@ -286,9 +281,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               </p>
               <div className="flex items-center gap-2">
                 <Button type="button" variant="ghost" disabled={pending} onClick={discard}>
+                  <Undo2 aria-hidden="true" className="size-4" />
                   Discard
                 </Button>
                 <Button type="button" disabled={pending} onClick={save}>
+                  <Save aria-hidden="true" className="size-4" />
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </div>
