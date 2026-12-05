@@ -20,7 +20,7 @@ export function ErrorState({
   className?: string
 }) {
   return (
-    <div role="alert" className={cn("rounded-[20px] bg-card p-7 shadow-card sm:p-9", className)}>
+    <div role="alert" className={cn("rounded-2xl bg-card p-7 shadow-card sm:p-9", className)}>
       <span className={cn("flex size-11 items-center justify-center rounded-2xl", toneChip[tone])}>
         <AlertTriangle aria-hidden="true" className="size-5" />
       </span>

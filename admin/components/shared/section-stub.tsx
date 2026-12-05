@@ -9,14 +9,14 @@ export function SectionStub({ section }: { section: SectionKey }) {
     <div className="mx-auto w-full max-w-6xl">
       <PageHeader title={entry.title} description={entry.description} badge="Not built yet" />
 
-      <div className="mt-8 max-w-3xl overflow-hidden rounded-[20px] bg-card shadow-card">
+      <div className="mt-8 max-w-3xl overflow-hidden rounded-2xl bg-card shadow-card">
         <div className="p-7 sm:p-9">
           <div className="flex items-start gap-4">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
               <Icon className="size-5" />
             </span>
             <div>
-              <h2 className="text-lg font-semibold tracking-[-0.01em]">
+              <h2 className="text-lg font-semibold tracking-[-0.01em] text-primary">
                 This screen is next in the build order
               </h2>
               <p className="mt-1.5 max-w-[58ch] text-base text-muted-foreground">

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { ArrowLeft, LayoutDashboard, LogIn, RefreshCw } from "lucide-react"
 import { ErrorState } from "@/components/shared/error-state"
 import { Button } from "@/components/ui/button"
 import { apiErrorActionLabel, describeApiError } from "@/lib/api/errors"
@@ -52,24 +53,28 @@ export function RouteError({
                 render={<Link href={`/api/auth/session-error?reason=${signInReason}`} />}
                 size="lg"
               >
+                <LogIn aria-hidden="true" className="size-4" />
                 {apiErrorActionLabel(view.action)}
               </Button>
             ) : null}
 
             {view.action === "retry" || view.action === "reload" ? (
               <Button type="button" size="lg" onClick={reset}>
+                <RefreshCw aria-hidden="true" className="size-4" />
                 {apiErrorActionLabel(view.action)}
               </Button>
             ) : null}
 
             {view.action === "dashboard" ? (
               <Button nativeButton={false} render={<Link href="/" />} size="lg">
+                <LayoutDashboard aria-hidden="true" className="size-4" />
                 {apiErrorActionLabel(view.action)}
               </Button>
             ) : null}
 
             {view.action !== "dashboard" ? (
               <Button nativeButton={false} render={<Link href="/" />} variant="ghost" size="lg">
+                <ArrowLeft aria-hidden="true" className="size-4" />
                 Back to the dashboard
               </Button>
             ) : null}

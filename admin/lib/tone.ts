@@ -3,7 +3,7 @@ export type Tone = "neutral" | "info" | "success" | "warning" | "danger" | "viol
 
 /** Tinted surface for an icon chip or an illustration. */
 export const toneChip: Record<Tone, string> = {
-  neutral: "bg-muted text-foreground/70",
+  neutral: "bg-primary/10 text-primary",
   info: "bg-info/10 text-info",
   success: "bg-success/10 text-success",
   warning: "bg-warning/10 text-warning",
@@ -19,6 +19,16 @@ export const toneText: Record<Tone, string> = {
   warning: "text-warning",
   danger: "text-destructive",
   violet: "text-violet",
+}
+
+/** A soft top wash for record cards, tinted by the record's state. */
+export const toneWash: Record<Tone, string> = {
+  neutral: "from-muted/70 via-muted/20",
+  info: "from-info/15 via-info/5",
+  success: "from-success/15 via-success/5",
+  warning: "from-warning/15 via-warning/5",
+  danger: "from-destructive/15 via-destructive/5",
+  violet: "from-violet/15 via-violet/5",
 }
 
 /** A soft badge: border, tint and readable text together. */

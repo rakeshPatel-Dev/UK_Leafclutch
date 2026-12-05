@@ -23,10 +23,10 @@ export function PageHeader({
   footer?: ReactNode
 }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-end justify-between gap-4">
+    <div className="flex shrink-0 flex-wrap items-end justify-between gap-4 border-b border-border/70 pb-5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
+          <h1 className="text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-balance text-primary sm:text-4xl">
             {title}
           </h1>
           {badge ? (

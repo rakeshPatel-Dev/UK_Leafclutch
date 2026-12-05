@@ -150,7 +150,7 @@ export function LoadingTabRail({ labels }: { labels: readonly string[] }) {
 
 export function LoadingTable({ columns, rows = 6 }: { columns: number; rows?: number }) {
   return (
-    <div className="mt-6 overflow-hidden rounded-[20px] bg-card shadow-card">
+    <div className="mt-6 overflow-hidden rounded-2xl bg-card shadow-card">
       <div className="flex items-center gap-6 border-b px-5 py-4">
         {Array.from({ length: columns }).map((_, index) => (
           <Skeleton key={index} className="h-4 flex-1" />
@@ -173,10 +173,7 @@ export function LoadingMediaCards({ count = 8 }: { count?: number }) {
   return (
     <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {Array.from({ length: count }).map((_, index) => (
-        <div
-          key={index}
-          className="flex flex-col overflow-hidden rounded-[20px] bg-card shadow-card"
-        >
+        <div key={index} className="flex flex-col overflow-hidden rounded-2xl bg-card shadow-card">
           <Skeleton className="aspect-[16/10] w-full rounded-none" />
           <div className="flex flex-col gap-1.5 p-4">
             <Skeleton className="h-4 w-3/4" />
@@ -194,7 +191,7 @@ export function LoadingProjectCards({ count = 6 }: { count?: number }) {
       {Array.from({ length: count }).map((_, index) => (
         <article
           key={index}
-          className="flex h-full flex-col gap-4 rounded-[20px] bg-card p-5 shadow-card"
+          className="flex h-full flex-col gap-4 rounded-2xl bg-card p-5 shadow-card"
         >
           <div className="flex items-start justify-between gap-3">
             <Skeleton className="size-10 shrink-0 rounded-xl" />
@@ -221,7 +218,7 @@ export function LoadingForm({ groups = 3, className }: { groups?: number; classN
   return (
     <div
       className={cn(
-        "@container h-full rounded-[20px] bg-card shadow-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden",
+        "@container h-full rounded-2xl bg-card shadow-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden",
         className,
       )}
     >
