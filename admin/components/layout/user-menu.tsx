@@ -2,9 +2,9 @@
 
 import { ChevronDown, LoaderCircle, LogOut } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { useSession } from "@/components/providers/session-provider"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/shared/person-avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,25 +14,34 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useActionToast } from "@/hooks/use-action-toast"
 import { roleLabel } from "@/lib/auth/session"
 
 export function UserMenu() {
   const router = useRouter()
   const user = useSession()
   const [pending, setPending] = useState(false)
+  const { track } = useActionToast()
 
-  async function signOut() {
+  const signOut = useCallback(async () => {
     if (pending) return
-
     setPending(true)
 
     try {
-      await fetch("/api/auth/sign-out", { method: "POST" })
-    } finally {
-      router.replace("/login")
-      router.refresh()
+      await track(fetch("/api/auth/sign-out", { method: "POST" }), {
+        pending: "Signing out…",
+        success: "Signed out",
+      })
+    } catch (error) {
+      // Don't redirect on failure — let the user stay signed in and retry.
+      console.error("Sign out failed:", error)
+      setPending(false)
+      return
     }
-  }
+
+    router.replace("/login")
+    router.refresh()
+  }, [pending, track, router])
 
   return (
     <DropdownMenu>
@@ -40,19 +49,16 @@ export function UserMenu() {
         render={
           <button
             type="button"
-            className="flex items-center gap-2.5 rounded-full p-1 pr-2 outline-hidden transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40"
-            aria-label={`Account: ${user.name}`}
+            className="flex items-center gap-2.5 rounded-full border p-1 pr-4 outline-hidden transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            aria-label={`Account menu for ${user.name}`}
+            aria-haspopup="menu"
           >
-            <Avatar className="size-8">
-              <AvatarFallback className="bg-secondary text-sm font-medium text-secondary-foreground">
-                {user.initials}
-              </AvatarFallback>
-            </Avatar>
+            <PersonAvatar name={user.name} />
             <span className="hidden text-left leading-tight sm:flex sm:flex-col">
               <span className="text-sm font-medium">{user.name}</span>
               <span className="text-sm text-muted-foreground">{roleLabel(user.role)}</span>
             </span>
-            <ChevronDown className="size-4 text-muted-foreground" />
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
           </button>
         }
       />
@@ -60,18 +66,25 @@ export function UserMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5 px-3 py-2">
             <span className="text-[15px] font-medium text-foreground">{user.name}</span>
-            <span className="text-sm font-normal text-muted-foreground">{user.email}</span>
+            <span className="text-sm font-normal break-all text-muted-foreground">
+              {user.email}
+            </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={signOut} disabled={pending}>
+          <DropdownMenuItem
+            onClick={signOut}
+            disabled={pending}
+            aria-busy={pending}
+            className="text-destructive focus:text-destructive"
+          >
             {pending ? (
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
             ) : (
-              <LogOut className="size-4" />
+              <LogOut aria-hidden="true" className="size-4" />
             )}
-            Sign out
+            {pending ? "Signing out…" : "Sign out"}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

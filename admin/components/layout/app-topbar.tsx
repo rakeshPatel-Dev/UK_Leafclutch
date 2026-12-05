@@ -1,6 +1,7 @@
 "use client"
 
 import { usePathname } from "next/navigation"
+import { useEffect } from "react"
 import { CommandSearch } from "@/components/layout/command-search"
 import { UserMenu } from "@/components/layout/user-menu"
 import {
@@ -18,10 +19,35 @@ export function AppTopbar() {
   const pathname = usePathname()
   const current = findNavItem(pathname)
 
+  useEffect(() => {
+    function focusPageSearch(event: globalThis.KeyboardEvent) {
+      if (
+        event.key.toLowerCase() !== "k" ||
+        !event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return
+      }
+
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+
+      const search = document.querySelector<HTMLInputElement>("[data-page-search]:not([disabled])")
+      if (!search) return
+
+      event.preventDefault()
+      search.focus()
+    }
+
+    window.addEventListener("keydown", focusPageSearch)
+    return () => window.removeEventListener("keydown", focusPageSearch)
+  }, [])
+
   return (
-    <header className="sticky top-3 z-20 mx-4 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-3xl bg-card px-3 shadow-card sm:px-4 lg:mx-6">
+    <header className="sticky top-3 z-20 mx-4 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-2xl border border-border/60 bg-card/85 px-3 py-4 shadow-card backdrop-blur-xl sm:px-4 lg:mx-6">
       <SidebarTrigger className="-ml-1 size-9 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" />
-      <Separator orientation="vertical" className="h-5" />
+      <Separator orientation="vertical" className="" />
       <Breadcrumb>
         <BreadcrumbList>
           {current ? (
