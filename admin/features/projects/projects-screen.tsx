@@ -1,17 +1,18 @@
 "use client"
 
-import { FolderKanban, Plus, Search, SearchX } from "lucide-react"
+import { Eye, EyeOff, FolderKanban, Globe2, Pencil, Plus, SearchX, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useReducedMotion } from "framer-motion"
+import { Chip } from "@/components/shared/chip"
 import { useSession } from "@/components/providers/session-provider"
 import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
 import { RecordCard } from "@/components/shared/record-card"
+import { SearchInput } from "@/components/shared/search-input"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import {
   Sheet,
@@ -20,6 +21,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { useActionToast } from "@/hooks/use-action-toast"
 import {
   createContentRecord,
   publishContentRecord,
@@ -29,34 +31,17 @@ import type { LoadedCollection } from "@/lib/api/content"
 import { CONTENT_STATE_TONES, contentState, contentStateLabel } from "@/lib/content-state"
 import type { ContentRecord } from "@/lib/content-state"
 import { asString, asStringArray } from "@/lib/forms"
-import type { FieldOption } from "@/lib/types/fields"
 import { toneSoft } from "@/lib/tone"
 import { cn } from "@/lib/utils"
-
-function categoryOptions(categories: LoadedCollection): FieldOption[] {
-  return categories.records.map((record) => ({
-    value: record.id,
-    label: asString(categories.values[record.id]?.name) || "Untitled category",
-  }))
-}
-
-function categoryLabel(options: readonly FieldOption[], id: string): string {
-  return options.find((option) => option.value === id)?.label ?? ""
-}
+import { categoryLabel, categoryOptions } from "./category-options"
 
 function StateChip({ record }: { record: ContentRecord }) {
   const state = contentState(record)
 
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm",
-        toneSoft[CONTENT_STATE_TONES[state]],
-      )}
-    >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+    <Chip tone={CONTENT_STATE_TONES[state]} dot>
       {contentStateLabel(state)}
-    </span>
+    </Chip>
   )
 }
 
@@ -72,7 +57,7 @@ export function ProjectsScreen({
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("all")
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { trackResult } = useActionToast()
   const [confirmUnpublish, setConfirmUnpublish] = useState<ContentRecord | null>(null)
   const [selected, setSelected] = useState<ContentRecord | null>(null)
   const reduceMotion = useReducedMotion()
@@ -106,31 +91,30 @@ export function ProjectsScreen({
     if (pending) return
 
     setPending(true)
-    setError(null)
 
     const id = crypto.randomUUID()
-    const result = await createContentRecord({
-      collection: "projects",
-      data: {
+    const result = await trackResult(
+      createContentRecord({
         collection: "projects",
-        title: "Untitled project",
-        client_need: "Not set",
-        work_done: "Not set",
-        result: null,
-        technologies: [],
-        service_category_id: null,
-        media: [],
-      },
-      slug: `untitled-${id.slice(0, 8)}`,
-      path: "/projects",
-    })
+        data: {
+          collection: "projects",
+          title: "Untitled project",
+          client_need: "Not set",
+          work_done: "Not set",
+          result: null,
+          technologies: [],
+          service_category_id: null,
+          media: [],
+        },
+        slug: `untitled-${id.slice(0, 8)}`,
+        path: "/projects",
+      }),
+      { pending: "Creating project…", success: "Project created" },
+    )
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     router.push(`/projects/${result.data.record.id}`)
   }
@@ -139,20 +123,22 @@ export function ProjectsScreen({
     if (pending) return
 
     setPending(true)
-    setError(null)
 
-    const result = await publishContentRecord({
-      collection: "projects",
-      id: record.id,
-      path: "/projects",
-    })
+    const result = await trackResult(
+      publishContentRecord({
+        collection: "projects",
+        id: record.id,
+        path: "/projects",
+      }),
+      {
+        pending: "Publishing project…",
+        success: `Project “${asString(values[record.id]?.title) || "Untitled"}” published`,
+      },
+    )
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setRecords((current) => current.map((entry) => (entry.id === record.id ? result.data : entry)))
   }
@@ -162,21 +148,23 @@ export function ProjectsScreen({
 
     const target = confirmUnpublish
     setPending(true)
-    setError(null)
 
-    const result = await unpublishContentRecord({
-      collection: "projects",
-      id: target.id,
-      path: "/projects",
-    })
+    const result = await trackResult(
+      unpublishContentRecord({
+        collection: "projects",
+        id: target.id,
+        path: "/projects",
+      }),
+      {
+        pending: "Unpublishing project…",
+        success: `Project “${asString(values[target.id]?.title) || "Untitled"}” unpublished`,
+      },
+    )
 
     setPending(false)
     setConfirmUnpublish(null)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setRecords((current) =>
       current.map((entry) => (entry.id === target.id ? result.data.record : entry)),
@@ -197,30 +185,14 @@ export function ProjectsScreen({
         }
       />
 
-      {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
-
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs min-w-0">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              value={query}
-              aria-label="Search projects"
-              placeholder="Search projects"
-              className="pl-10"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+          <SearchInput
+            value={query}
+            label="Search projects"
+            className="max-w-xs min-w-0"
+            onChange={setQuery}
+          />
           <div className="flex flex-wrap gap-1.5">
             <FilterPill
               active={category === "all"}
@@ -273,6 +245,7 @@ export function ProjectsScreen({
                   setCategory("all")
                 }}
               >
+                <X aria-hidden="true" className="size-4" />
                 Clear search and filter
               </Button>
             )
@@ -309,15 +282,9 @@ export function ProjectsScreen({
                     <StateChip record={record} />
                     {state !== "published" ? (
                       approvalActive ? (
-                        <span
-                          className={cn(
-                            "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm",
-                            toneSoft.success,
-                          )}
-                        >
-                          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                        <Chip tone="success" dot>
                           Approved
-                        </span>
+                        </Chip>
                       ) : (
                         <Link
                           href={`/approvals?record=${record.id}`}
@@ -341,12 +308,14 @@ export function ProjectsScreen({
                       size="sm"
                       onClick={() => setSelected(record)}
                     >
+                      <Eye aria-hidden="true" className="size-4" />
                       Open
                     </Button>
                     <Link
                       href={`/projects/${record.id}`}
                       className={buttonVariants({ variant: "outline", size: "sm" })}
                     >
+                      <Pencil aria-hidden="true" className="size-4" />
                       Edit
                     </Link>
                     {canPublish ? (
@@ -360,6 +329,7 @@ export function ProjectsScreen({
                         }
                         onClick={() => publish(record)}
                       >
+                        <Globe2 aria-hidden="true" className="size-4" />
                         Publish
                       </Button>
                     ) : null}
@@ -371,6 +341,7 @@ export function ProjectsScreen({
                         disabled={pending}
                         onClick={() => setConfirmUnpublish(record)}
                       >
+                        <EyeOff aria-hidden="true" className="size-4" />
                         Unpublish
                       </Button>
                     ) : null}
@@ -464,12 +435,14 @@ export function ProjectsScreen({
               </div>
               <div className="mt-auto flex items-center justify-end gap-2 p-4">
                 <Button type="button" variant="ghost" onClick={() => setSelected(null)}>
+                  <X aria-hidden="true" className="size-4" />
                   Close
                 </Button>
                 <Link
                   href={`/projects/${selected.id}`}
                   className={buttonVariants({ variant: "default", size: "sm" })}
                 >
+                  <Pencil aria-hidden="true" className="size-4" />
                   Edit project
                 </Link>
               </div>
@@ -488,6 +461,7 @@ export function ProjectsScreen({
         confirmLabel="Unpublish"
         pendingLabel="Unpublishing…"
         pending={pending}
+        confirmIcon={EyeOff}
         onConfirm={unpublish}
       />
     </div>

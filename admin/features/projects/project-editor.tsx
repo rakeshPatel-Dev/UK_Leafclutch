@@ -4,18 +4,7 @@ import { projectFieldGroups } from "@/config/project-fields"
 import { CollectionScreen, type CollectionViewConfig } from "@/features/content/collection-screen"
 import type { LoadedCollection } from "@/lib/api/content"
 import { asString } from "@/lib/forms"
-import type { FieldOption } from "@/lib/types/fields"
-
-function categoryOptions(categories: LoadedCollection): FieldOption[] {
-  return categories.records.map((record) => ({
-    value: record.id,
-    label: asString(categories.values[record.id]?.name) || "Untitled category",
-  }))
-}
-
-function categoryLabel(options: readonly FieldOption[], id: string): string {
-  return options.find((option) => option.value === id)?.label ?? ""
-}
+import { categoryLabel, categoryOptions } from "./category-options"
 
 /** The editor route for one project: same form and actions, no record rail. */
 export function ProjectEditor({

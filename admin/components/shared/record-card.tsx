@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import type { ReactNode } from "react"
 import type { Tone } from "@/lib/tone"
-import { toneChip } from "@/lib/tone"
+import { toneChip, toneWash } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 /**
@@ -31,11 +31,19 @@ export function RecordCard({
   return (
     <article
       className={cn(
-        "group relative flex h-full flex-col gap-4 overflow-hidden rounded-[20px] bg-card p-5 shadow-card transition-shadow duration-200 hover:shadow-raised",
+        "group relative flex h-full flex-col gap-4 overflow-hidden rounded-2xl bg-card p-5 shadow-card transition-shadow duration-200 hover:shadow-raised",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b to-transparent",
+          toneWash[tone],
+        )}
+      />
+
+      <div className="relative flex items-start justify-between gap-3">
         <span
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 ring-foreground/5 ring-inset",
@@ -47,7 +55,7 @@ export function RecordCard({
         {chips ? <div className="flex flex-wrap justify-end gap-1.5">{chips}</div> : null}
       </div>
 
-      <div className="min-w-0">
+      <div className="relative min-w-0">
         <h3 className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">
           <Link
             href={href}
@@ -62,7 +70,7 @@ export function RecordCard({
       </div>
 
       {footer ? (
-        <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
+        <div className="relative mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
           {footer}
         </div>
       ) : null}
