@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 
-import { addEnquiryNote, deleteEnquiry, patchEnquiry } from "@/lib/api/enquiries"
+import { addEnquiryNote, deleteEnquiry, listEnquiryPage, patchEnquiry } from "@/lib/api/enquiries"
+import type { CursorPage } from "@/lib/api/server"
 import type { EnquiryDetail, EnquiryNote, EnquiryPatch } from "@/lib/api/types"
 import { actionFailure, type ActionResult } from "./result"
 
@@ -32,6 +33,21 @@ export async function removeEnquiry(input: {
     revalidatePath(input.path)
 
     return { ok: true, data: { id: input.id } }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+export async function loadEnquiryPage(input: {
+  q?: string
+  from?: string
+  to?: string
+  cursor: string | null
+}): Promise<ActionResult<CursorPage<EnquiryDetail>>> {
+  try {
+    const page = await listEnquiryPage({ q: input.q, from: input.from, to: input.to }, input.cursor)
+
+    return { ok: true, data: page }
   } catch (error) {
     return actionFailure(error)
   }

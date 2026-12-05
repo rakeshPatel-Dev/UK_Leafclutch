@@ -1,10 +1,44 @@
 import "server-only"
 
-import { authedRequest, authedRequestText } from "./server"
-import type { EnquiryDetail, EnquiryList, EnquiryNote, EnquiryPatch, EnquiryStatus } from "./types"
+import {
+  authedRequest,
+  authedRequestText,
+  fetchPage,
+  listAllPages,
+  type CursorPage,
+} from "./server"
+import type { EnquiryDetail, EnquiryNote, EnquiryPatch, EnquiryStatus } from "./types"
 
 const ENQUIRIES_PATH = "/admin/enquiries"
-const PAGE_LIMIT = 100
+
+export type EnquiryListFilters = {
+  status?: EnquiryStatus
+  q?: string
+  from?: string
+  to?: string
+}
+
+/**
+ * One page of enquiries, with the notes each card needs.
+ *
+ * The list omits notes, so a page of 20 costs 20 detail reads. That is still
+ * bounded, unlike the whole inbox.
+ */
+export async function listEnquiryPage(
+  filters: EnquiryListFilters = {},
+  cursor: string | null = null,
+): Promise<CursorPage<EnquiryDetail>> {
+  const params: Record<string, string | undefined> = {
+    status: filters.status,
+    q: filters.q,
+    from: filters.from,
+    to: filters.to,
+  }
+  const page = await fetchPage<{ id: string }>(ENQUIRIES_PATH, params, cursor)
+  const items = await Promise.all(page.items.map((item) => readEnquiry(item.id)))
+
+  return { items, nextCursor: page.nextCursor }
+}
 
 /**
  * Load every enquiry with its notes.
@@ -14,17 +48,7 @@ const PAGE_LIMIT = 100
  * changes.
  */
 export async function listEnquiries(): Promise<EnquiryDetail[]> {
-  const items: EnquiryDetail[] = []
-  let cursor: string | null = null
-
-  do {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
-    if (cursor) query.set("cursor", cursor)
-
-    const page = await authedRequest<EnquiryList>(`${ENQUIRIES_PATH}?${query.toString()}`)
-    items.push(...page.items)
-    cursor = page.next_cursor
-  } while (cursor)
+  const items = await listAllPages<{ id: string }>(ENQUIRIES_PATH)
 
   return Promise.all(items.map((item) => readEnquiry(item.id)))
 }
