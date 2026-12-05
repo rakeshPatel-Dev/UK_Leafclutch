@@ -1,10 +1,12 @@
 "use client"
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { ArrowRight, List } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { StatusBadge } from "@/components/shared/status-badge"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -37,11 +39,11 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
   return (
     <section
       aria-labelledby="review-heading"
-      className="overflow-hidden rounded-[20px] bg-card shadow-card"
+      className="overflow-hidden rounded-2xl bg-card shadow-card"
     >
       <div className="flex flex-col gap-5 border-b px-6 py-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 id="review-heading" className="text-lg font-semibold tracking-[-0.01em]">
+          <h2 id="review-heading" className="text-lg font-semibold tracking-[-0.01em] text-primary">
             Awaiting review
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -104,7 +106,7 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
 
       <div className="hidden md:block">
         <Table>
-          <TableHeader className="bg-muted/30">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-6">Item</TableHead>
               <TableHead className="hidden lg:table-cell">Section</TableHead>
@@ -154,9 +156,10 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
                   <TableCell className="pr-6 text-right">
                     <Link
                       href={item.href}
-                      className="text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       Open
+                      <ArrowRight aria-hidden="true" className="size-4" />
                     </Link>
                   </TableCell>
                 </motion.tr>
@@ -165,7 +168,19 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
             {visible.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
-                  Nothing in this view.
+                  <p>Nothing in this view.</p>
+                  {items.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => setFilter("all")}
+                    >
+                      <List aria-hidden="true" className="size-4" />
+                      Show all items
+                    </Button>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -195,18 +210,31 @@ export function ReviewTable({ items }: { items: ReviewItem[] }) {
             </p>
             <Link
               href={item.href}
-              className="mt-3 inline-flex text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               Open item
+              <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
           </div>
         )}
       </AnimatedList>
       <div className="md:hidden">
         {visible.length === 0 ? (
-          <p className="px-6 py-12 text-center text-sm text-muted-foreground">
-            Nothing in this view.
-          </p>
+          <div className="px-6 py-12 text-center text-sm text-muted-foreground">
+            <p>Nothing in this view.</p>
+            {items.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => setFilter("all")}
+              >
+                <List aria-hidden="true" className="size-4" />
+                Show all items
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </section>

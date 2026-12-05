@@ -24,9 +24,9 @@ export default function DashboardLoading() {
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
-            className="flex flex-col gap-2 rounded-[20px] bg-card p-4 shadow-card sm:flex-row sm:items-center sm:gap-3"
+            className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card sm:flex-row sm:items-center sm:gap-3"
           >
-            <Skeleton className="size-10 shrink-0 rounded-[14px]" />
+            <Skeleton className="size-10 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <Skeleton className="h-4 w-28 max-w-full" />
               <Skeleton className="mt-2 h-3 w-20 max-w-full" />
@@ -43,7 +43,7 @@ export default function DashboardLoading() {
             <div
               key={index}
               className={cn(
-                "flex min-h-[154px] flex-col rounded-[20px] p-4 shadow-card",
+                "flex min-h-[154px] flex-col rounded-2xl p-4 shadow-card",
                 hero
                   ? "bg-[linear-gradient(135deg,var(--brand-navy),var(--brand-navy-deep))]"
                   : "bg-card",
@@ -51,7 +51,7 @@ export default function DashboardLoading() {
             >
               <div className="flex items-start justify-between gap-3">
                 <Skeleton className={cn("h-4 w-24", hero && "bg-white/20")} />
-                <Skeleton className={cn("size-8 shrink-0 rounded-[10px]", hero && "bg-white/15")} />
+                <Skeleton className={cn("size-8 shrink-0 rounded-md", hero && "bg-white/15")} />
               </div>
               <div className="mt-auto pt-4">
                 <Skeleton className={cn("h-9 w-16", hero && "bg-white/20")} />
@@ -64,11 +64,14 @@ export default function DashboardLoading() {
 
       <section
         aria-labelledby="review-heading"
-        className="overflow-hidden rounded-[20px] bg-card shadow-card"
+        className="overflow-hidden rounded-2xl bg-card shadow-card"
       >
         <div className="flex flex-col gap-5 border-b px-6 py-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 id="review-heading" className="text-lg font-semibold tracking-[-0.01em]">
+            <h2
+              id="review-heading"
+              className="text-lg font-semibold tracking-[-0.01em] text-primary"
+            >
               Awaiting review
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -92,7 +95,10 @@ export default function DashboardLoading() {
         <section aria-labelledby="approvals-heading">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 id="approvals-heading" className="text-lg font-semibold tracking-[-0.01em]">
+              <h2
+                id="approvals-heading"
+                className="text-lg font-semibold tracking-[-0.01em] text-primary"
+              >
                 Approvals expiring
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -116,7 +122,10 @@ export default function DashboardLoading() {
 
         <section aria-labelledby="activity-heading">
           <div>
-            <h2 id="activity-heading" className="text-lg font-semibold tracking-[-0.01em]">
+            <h2
+              id="activity-heading"
+              className="text-lg font-semibold tracking-[-0.01em] text-primary"
+            >
               Recently changed
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">Latest edits across all sections.</p>

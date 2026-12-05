@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   History,
   Images,
@@ -91,11 +92,11 @@ export default async function DashboardPage() {
             <Link
               key={action.href}
               href={action.href}
-              className="group flex flex-col gap-2 rounded-[20px] bg-card p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:flex-row sm:items-center sm:gap-3"
+              className="group flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:flex-row sm:items-center sm:gap-3"
             >
               <span
                 className={cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-[14px]",
+                  "flex size-10 shrink-0 items-center justify-center rounded-lg",
                   toneChip[action.tone],
                 )}
               >
@@ -137,7 +138,7 @@ export default async function DashboardPage() {
               key={stat.id}
               href={href}
               className={cn(
-                "group relative flex min-h-[154px] flex-col overflow-hidden rounded-[20px] p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                "group relative flex min-h-[154px] flex-col overflow-hidden rounded-2xl p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40",
                 hero
                   ? "bg-[linear-gradient(135deg,var(--brand-navy),var(--brand-navy-deep))] text-white"
                   : "bg-card",
@@ -155,7 +156,7 @@ export default async function DashboardPage() {
                 </p>
                 <span
                   className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-[10px]",
+                    "flex size-8 shrink-0 items-center justify-center rounded-md",
                     hero ? "bg-white/15 text-white" : toneChip[style.tone],
                   )}
                 >
@@ -198,7 +199,10 @@ export default async function DashboardPage() {
                 <CalendarClock aria-hidden="true" className="size-4.5" />
               </span>
               <div>
-                <h2 id="approvals-heading" className="text-lg font-semibold tracking-[-0.01em]">
+                <h2
+                  id="approvals-heading"
+                  className="text-lg font-semibold tracking-[-0.01em] text-primary"
+                >
                   Approvals expiring
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -248,8 +252,9 @@ export default async function DashboardPage() {
                     </span>
                     <Link
                       href={approval.href}
-                      className="hidden text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 sm:inline"
+                      className="hidden items-center gap-1.5 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 sm:inline-flex"
                     >
+                      <ClipboardCheck aria-hidden="true" className="size-4" />
                       Review
                     </Link>
                   </div>
@@ -270,7 +275,10 @@ export default async function DashboardPage() {
               <History aria-hidden="true" className="size-4.5" />
             </span>
             <div>
-              <h2 id="activity-heading" className="text-lg font-semibold tracking-[-0.01em]">
+              <h2
+                id="activity-heading"
+                className="text-lg font-semibold tracking-[-0.01em] text-primary"
+              >
                 Recently changed
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
