@@ -124,7 +124,7 @@ export function RecordListField({
         aria-describedby={field.help ? `${id}-help` : undefined}
         className="flex flex-col gap-3"
       >
-        <div className="overflow-hidden rounded-3xl border">
+        <div className="overflow-hidden rounded-lg border">
           {rows.map((row, index) => {
             const firstText = field.fields.find((entry) => entry.control === "text")
             const title = firstText ? asString(row[firstText.name]) : ""

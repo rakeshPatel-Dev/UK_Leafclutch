@@ -1,8 +1,10 @@
 "use client"
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { Save, Undo2 } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { useActionToast } from "@/hooks/use-action-toast"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { saveContentDraft } from "@/lib/actions/content"
 import type { LoadedSection } from "@/lib/api/content"
@@ -39,7 +41,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   )
   const [saved, setSaved] = useState<Record<SectionKey, FormValues>>(() => initialValues(sections))
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { trackResult } = useActionToast()
   const [versions, setVersions] = useState<Record<SectionKey, string | null>>(
     () =>
       Object.fromEntries(
@@ -81,22 +83,24 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
     if (!section || pending) return
 
     setPending(true)
-    setError(null)
 
-    const result = await saveContentDraft({
-      collection: "page-sections",
-      id: section.record.id,
-      data: { collection: "page-sections", payload: cloneValues(values[key]) },
-      expectedVersionId: versions[key],
-      path: "/sections",
-    })
+    const result = await trackResult(
+      saveContentDraft({
+        collection: "page-sections",
+        id: section.record.id,
+        data: { collection: "page-sections", payload: cloneValues(values[key]) },
+        expectedVersionId: versions[key],
+        path: "/sections",
+      }),
+      {
+        pending: `Saving ${SECTION_DEFINITIONS[key].title} section…`,
+        success: `${SECTION_DEFINITIONS[key].title} section saved`,
+      },
+    )
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setVersions((current) => ({ ...current, [key]: result.data.draft_version_id }))
     setSaved((current) => ({ ...current, [key]: cloneValues(values[key]) }))
@@ -153,6 +157,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               disabled={!dirty[active] || pending}
               onClick={() => discardSection(active)}
             >
+              <Undo2 aria-hidden="true" className="size-4" />
               Discard
             </Button>
             <Button
@@ -160,6 +165,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               disabled={!dirty[active] || pending}
               onClick={() => saveSection(active)}
             >
+              <Save aria-hidden="true" className="size-4" />
               {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
@@ -170,15 +176,6 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
           </p>
         }
       />
-
-      {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
 
       <div className="mt-8 grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-stretch lg:gap-8">
         <div className="min-w-0 lg:sticky lg:top-24">

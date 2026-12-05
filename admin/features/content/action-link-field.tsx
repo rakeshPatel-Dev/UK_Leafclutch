@@ -44,7 +44,7 @@ export function ActionLinkField({
       requiredAtPublish={field.requiredAtPublish}
     >
       {link ? (
-        <div className="rounded-3xl border bg-muted/20 p-3 sm:p-4">
+        <div className="rounded-lg border bg-muted/20 p-3 sm:p-4">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-link-label`} className="text-sm text-muted-foreground">
@@ -81,7 +81,7 @@ export function ActionLinkField({
           ) : null}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-dashed bg-muted/20 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed bg-muted/20 px-4 py-3">
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <Link2 aria-hidden="true" className="size-4" />
             No button on this section.

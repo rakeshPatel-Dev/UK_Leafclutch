@@ -98,7 +98,7 @@ export function WorkingHoursField({
       <div
         role="group"
         aria-labelledby={`${id}-label`}
-        className="overflow-hidden rounded-3xl border"
+        className="overflow-hidden rounded-lg border"
       >
         {rows.map((row) => {
           const day = asString(row.day)

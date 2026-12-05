@@ -10,13 +10,15 @@ import {
   listVersions,
   publishContent,
   readContent,
+  readVersion,
+  reorderContent,
   rollbackContent,
   saveDraft,
   submitForReview,
   toRecord,
   unpublishContent,
 } from "@/lib/api/content"
-import type { Collection, ContentVersionSummary } from "@/lib/api/types"
+import type { Collection, ContentVersion, ContentVersionSummary } from "@/lib/api/types"
 import type { ContentRecord } from "@/lib/content-state"
 import type { FormValues } from "@/lib/types/forms"
 import { actionFailure, type ActionResult } from "./result"
@@ -78,6 +80,22 @@ export async function deleteContentRecord(input: {
     revalidatePath(input.path)
 
     return { ok: true, data: { id: input.id } }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function reorderContentRecords(input: {
+  collection: Collection
+  ids: string[]
+  path: string
+}): Promise<ActionResult<{ ids: string[] }>> {
+  try {
+    await reorderContent(input.collection, input.ids)
+
+    revalidatePath(input.path)
+
+    return { ok: true, data: { ids: input.ids } }
   } catch (error) {
     return failure(error)
   }
@@ -153,6 +171,21 @@ export async function loadContentVersions(input: {
 }): Promise<ActionResult<ContentVersionSummary[]>> {
   try {
     return { ok: true, data: await listVersions(input.collection, input.id) }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function loadContentVersion(input: {
+  collection: Collection
+  id: string
+  versionId: string
+}): Promise<ActionResult<ContentVersion>> {
+  try {
+    return {
+      ok: true,
+      data: await readVersion(input.collection, input.id, input.versionId),
+    }
   } catch (error) {
     return failure(error)
   }

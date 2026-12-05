@@ -1,6 +1,6 @@
 "use client"
 
-import { Image as ImageIcon, X } from "lucide-react"
+import { Image as ImageIcon, ImagePlus, RefreshCw, X } from "lucide-react"
 import { useState } from "react"
 import { usePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
@@ -42,10 +42,10 @@ export function MediaField({
         aria-describedby={field.help ? `${id}-help` : undefined}
         className="flex flex-col gap-3"
       >
-        <div className="overflow-hidden rounded-3xl border">
+        <div className="overflow-hidden rounded-lg border">
           {selected ? (
             <div className="flex flex-wrap items-center gap-4 p-4">
-              <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+              <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                 <ImageIcon className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
@@ -60,6 +60,7 @@ export function MediaField({
                   aria-haspopup="dialog"
                   onClick={() => setOpen(true)}
                 >
+                  <RefreshCw aria-hidden="true" className="size-4" />
                   Change
                 </Button>
                 <Button
@@ -76,7 +77,7 @@ export function MediaField({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="flex items-center gap-3">
-                <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                   <ImageIcon className="size-5" />
                 </span>
                 <div>
@@ -94,6 +95,7 @@ export function MediaField({
                   aria-haspopup="dialog"
                   onClick={() => setOpen(true)}
                 >
+                  <ImagePlus aria-hidden="true" className="size-4" />
                   Choose image
                 </Button>
               </div>

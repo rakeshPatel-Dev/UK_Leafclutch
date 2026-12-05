@@ -196,7 +196,7 @@ function PickerBody({
                 disabled={blocked}
                 onClick={() => choose(item.id)}
                 className={cn(
-                  "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                  "flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
                   isSelected ? "bg-muted/60" : "hover:bg-muted/50",
                   blocked && "cursor-not-allowed opacity-50",
                 )}
@@ -237,6 +237,7 @@ function PickerBody({
               </p>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={reset}>
+              <X aria-hidden="true" className="size-4" />
               Clear search and filters
             </Button>
           </div>
@@ -254,10 +255,12 @@ function PickerBody({
         <div className="flex items-center gap-2">
           {mode === "single" ? (
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <X aria-hidden="true" className="size-4" />
               Cancel
             </Button>
           ) : (
             <Button type="button" onClick={() => onOpenChange(false)}>
+              <Check aria-hidden="true" className="size-4" />
               Done
             </Button>
           )}

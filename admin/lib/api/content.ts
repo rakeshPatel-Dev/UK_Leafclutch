@@ -6,39 +6,24 @@ import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { ContentRecord, ContentState } from "@/lib/content-state"
 import { contentState } from "@/lib/content-state"
 import { asFormValues, isFormValues } from "@/lib/forms"
+import { formatUpdated } from "@/lib/time"
 import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import type { FormValues } from "@/lib/types/forms"
 import { ApiError } from "./errors"
-import { authedRequest } from "./server"
+import { authedRequest, listAllPages } from "./server"
 import type {
   Collection,
   ContentItemDetail,
-  ContentItemList,
   ContentItemSummary,
   ContentVersion,
-  ContentVersionList,
   ContentVersionSummary,
 } from "./types"
 
 const CONTENT_PATH = "/admin/content"
-const PAGE_LIMIT = 100
 
 export type LoadedCollection = {
   records: ContentRecord[]
   values: Record<string, FormValues>
-}
-
-function formatUpdated(value: string): string {
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) return ""
-
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date)
 }
 
 export function toRecord(item: ContentItemSummary): ContentRecord {
@@ -56,21 +41,7 @@ export function toRecord(item: ContentItemSummary): ContentRecord {
 }
 
 export async function listContent(collection: Collection): Promise<ContentItemSummary[]> {
-  const items: ContentItemSummary[] = []
-  let cursor: string | null = null
-
-  do {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
-    if (cursor) query.set("cursor", cursor)
-
-    const page = await authedRequest<ContentItemList>(
-      `${CONTENT_PATH}/${collection}?${query.toString()}`,
-    )
-    items.push(...page.items)
-    cursor = page.next_cursor
-  } while (cursor)
-
-  return items
+  return listAllPages<ContentItemSummary>(`${CONTENT_PATH}/${collection}`)
 }
 
 export async function readContent(collection: Collection, id: string): Promise<ContentItemDetail> {
@@ -219,6 +190,14 @@ export async function deleteContent(collection: Collection, id: string): Promise
   await authedRequest<void>(`${CONTENT_PATH}/${collection}/${id}`, { method: "DELETE" })
 }
 
+/** Publish the collection order; positions follow the given id order. */
+export async function reorderContent(collection: Collection, ids: string[]): Promise<void> {
+  await authedRequest<void>(`${CONTENT_PATH}/${collection}/order`, {
+    method: "POST",
+    body: { items: ids.map((id, position) => ({ id, position })) },
+  })
+}
+
 export async function publishContent(
   collection: Collection,
   id: string,
@@ -269,19 +248,13 @@ export async function listVersions(
   collection: Collection,
   id: string,
 ): Promise<ContentVersionSummary[]> {
-  const items: ContentVersionSummary[] = []
-  let cursor: string | null = null
+  return listAllPages<ContentVersionSummary>(`${CONTENT_PATH}/${collection}/${id}/versions`)
+}
 
-  do {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
-    if (cursor) query.set("cursor", cursor)
-
-    const page = await authedRequest<ContentVersionList>(
-      `${CONTENT_PATH}/${collection}/${id}/versions?${query.toString()}`,
-    )
-    items.push(...page.items)
-    cursor = page.next_cursor
-  } while (cursor)
-
-  return items
+export async function readVersion(
+  collection: Collection,
+  id: string,
+  versionId: string,
+): Promise<ContentVersion> {
+  return authedRequest<ContentVersion>(`${CONTENT_PATH}/${collection}/${id}/versions/${versionId}`)
 }

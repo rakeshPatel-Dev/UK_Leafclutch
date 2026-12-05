@@ -90,7 +90,7 @@ export function SectionItemsField({
         aria-describedby={field.help ? `${id}-help` : undefined}
         className="flex flex-col gap-3"
       >
-        <div className="overflow-hidden rounded-3xl border">
+        <div className="overflow-hidden rounded-lg border">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
             <span className="text-sm text-muted-foreground tabular-nums">
               {refs.length} of {maxItems} selected

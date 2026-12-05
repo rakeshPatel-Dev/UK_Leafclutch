@@ -2,6 +2,7 @@
 
 import { Image as ImageIcon, Link2, Lock } from "lucide-react"
 import { usePickerRecords } from "@/components/providers/picker-records-provider"
+import { DatePicker } from "@/components/shared/date-picker"
 import { SwitchControl } from "@/components/shared/switch-control"
 import { ActionLinkField } from "@/features/content/action-link-field"
 import { FieldFrame } from "@/features/content/field-frame"
@@ -50,10 +51,36 @@ export function FieldRenderer({
   const pickers = usePickerRecords()
 
   switch (field.control) {
+    case "date": {
+      const inputValue = asString(value)
+
+      return (
+        <FieldFrame
+          id={id}
+          label={field.label}
+          labelFor={id}
+          help={field.help}
+          required={field.required}
+          requiredAtPublish={field.requiredAtPublish}
+          maxLength={field.maxLength}
+          length={inputValue.length}
+        >
+          <DatePicker
+            id={id}
+            value={inputValue}
+            placeholder={field.placeholder}
+            required={field.required}
+            disabled={field.readOnly}
+            aria-describedby={described}
+            onChange={onChange}
+          />
+        </FieldFrame>
+      )
+    }
+
     case "text":
     case "email":
     case "url":
-    case "date":
     case "number": {
       const inputValue = field.control === "number" ? asInputValue(value) : asString(value)
 
@@ -163,7 +190,7 @@ export function FieldRenderer({
             role="group"
             aria-labelledby={`${id}-label`}
             aria-describedby={described}
-            className="rounded-2xl border border-dashed bg-muted/20 p-4"
+            className="rounded-lg border border-dashed bg-muted/20 p-4"
           >
             <p className="text-sm text-pretty text-muted-foreground">{field.text}</p>
             {field.link ? (
@@ -291,7 +318,7 @@ export function FieldRenderer({
             role="group"
             aria-labelledby={`${id}-label`}
             aria-describedby={described}
-            className="flex flex-wrap gap-2 rounded-2xl border border-dashed bg-muted/20 p-3"
+            className="flex flex-wrap gap-2 rounded-lg border border-dashed bg-muted/20 p-3"
           >
             {items.length > 0 ? (
               items.map((item) => (
@@ -324,7 +351,7 @@ export function FieldRenderer({
             role="group"
             aria-labelledby={`${id}-label`}
             aria-describedby={described}
-            className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-muted/20 p-4 text-muted-foreground"
+            className="flex flex-col items-start gap-3 rounded-lg border border-dashed bg-muted/20 p-4 text-muted-foreground"
           >
             <div className="flex items-center gap-3">
               <ImageIcon aria-hidden="true" className="size-5 shrink-0" />
@@ -350,7 +377,7 @@ export function FieldRenderer({
             role="group"
             aria-labelledby={`${id}-label`}
             aria-describedby={described}
-            className="flex items-center gap-3 rounded-2xl border border-dashed bg-muted/20 p-4 text-muted-foreground"
+            className="flex items-center gap-3 rounded-lg border border-dashed bg-muted/20 p-4 text-muted-foreground"
           >
             <Lock aria-hidden="true" className="size-5 shrink-0" />
             <p className="text-sm text-pretty">
