@@ -1,10 +1,13 @@
 "use client"
 
-import { ChevronRight, Search } from "lucide-react"
+import { ChevronRight, ExternalLink, Fingerprint, Search, X } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { EmptyState } from "@/components/shared/empty-state"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
+import { PersonAvatar } from "@/components/shared/person-avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -30,14 +33,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { AuditEntry } from "@/lib/api/types"
+import { loadAuditPage } from "@/lib/actions/audit"
+import { formatDateTime } from "@/lib/time"
 import { toneSoft, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/London",
-})
 
 const DATE_FILTERS = [
   { value: "all", label: "All time" },
@@ -72,52 +71,183 @@ function entityHref(entityType: string, entityId: string | null): string | null 
   return null
 }
 
-export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
+export function AuditScreen({
+  initialEntries,
+  initialCursor,
+}: {
+  initialEntries: AuditEntry[]
+  initialCursor: string | null
+}) {
+  const [entries, setEntries] = useState<AuditEntry[]>(initialEntries)
+  const [cursor, setCursor] = useState<string | null>(initialCursor)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
+  const [idSearch, setIdSearch] = useState(false)
   const [entityType, setEntityType] = useState("all")
   const [actor, setActor] = useState("all")
   const [action, setAction] = useState("all")
   const [period, setPeriod] = useState<string>("all")
   const [selected, setSelected] = useState<AuditEntry | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const requestId = useRef(0)
+  const reduceMotion = useReducedMotion()
 
-  const entityTypes = Array.from(new Set(entries.map((entry) => entry.entity_type))).sort()
+  const optionEntries = [...initialEntries, ...entries]
+  const entityTypes = Array.from(new Set(optionEntries.map((entry) => entry.entity_type))).sort()
   const entityOptions = [
     { value: "all", label: "All entities" },
     ...entityTypes.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
   ]
 
-  const actors = Array.from(
-    new Set(
-      entries.map((entry) => entry.actor?.name).filter((name): name is string => Boolean(name)),
-    ),
-  ).sort()
+  const actors = new Map<string, string>()
+  for (const entry of optionEntries) {
+    if (entry.actor) actors.set(entry.actor.id, entry.actor.name)
+  }
   const actorOptions = [
     { value: "all", label: "All actors" },
-    ...actors.map((name) => ({ value: name, label: name })),
+    ...(optionEntries.some((entry) => !entry.actor) ? [{ value: "system", label: "System" }] : []),
+    ...Array.from(actors, ([id, name]) => ({ value: id, label: name })).sort((left, right) =>
+      left.label.localeCompare(right.label),
+    ),
   ]
 
-  const actions = Array.from(new Set(entries.map((entry) => entry.action))).sort()
+  const actions = Array.from(new Set(optionEntries.map((entry) => entry.action))).sort()
   const actionOptions = [
     { value: "all", label: "All actions" },
     ...actions.map((name) => ({ value: name, label: name })),
   ]
 
   const search = query.trim().toLowerCase()
-  // Relative to the newest entry, not the clock, so render stays deterministic.
-  const latest = entries.reduce((max, entry) => Math.max(max, Date.parse(entry.created_at)), 0)
-  const cutoff = period === "all" ? null : latest - Number(period) * 86_400_000
+  // The contract has no free-text audit search, so the box, the action filter
+  // and System scan the loaded pages; the other filters run on the server.
+  // shortcut: search covers loaded entries only, add a `q` param when needed.
   const visible = entries.filter((entry) => {
     const haystack = `${entry.action} ${entry.summary} ${entry.actor?.name ?? ""}`.toLowerCase()
-    const recent = cutoff === null || Date.parse(entry.created_at) >= cutoff
+    const matchesQuery =
+      search.length === 0 ||
+      (idSearch
+        ? (entry.entity_id ?? "").toLowerCase().includes(search)
+        : haystack.includes(search))
 
     return (
-      (search.length === 0 || haystack.includes(search)) &&
-      (entityType === "all" || entry.entity_type === entityType) &&
-      (actor === "all" || (entry.actor?.name ?? "System") === actor) &&
+      matchesQuery &&
       (action === "all" || entry.action === action) &&
-      recent
+      (actor !== "system" || !entry.actor)
     )
   })
+  const filtersActive =
+    query.trim().length > 0 ||
+    idSearch ||
+    entityType !== "all" ||
+    actor !== "all" ||
+    action !== "all" ||
+    period !== "all"
+
+  function periodFrom(value: string): string | undefined {
+    if (value === "all") return undefined
+
+    const date = new Date()
+    date.setUTCDate(date.getUTCDate() - Number(value))
+
+    return date.toISOString().slice(0, 10)
+  }
+
+  /** Replace the table with the first page for the server-side filters. */
+  async function reload(next: { actor: string; entityType: string; period: string }) {
+    const id = ++requestId.current
+    setRefreshing(true)
+    setLoadError(null)
+
+    const result = await loadAuditPage({
+      actorId: next.actor !== "all" && next.actor !== "system" ? next.actor : undefined,
+      entityType: next.entityType !== "all" ? next.entityType : undefined,
+      from: periodFrom(next.period),
+      cursor: null,
+    })
+
+    if (id !== requestId.current) return
+
+    setRefreshing(false)
+
+    if (!result.ok) {
+      setLoadError(result.message)
+      return
+    }
+
+    setEntries(result.data.items)
+    setCursor(result.data.nextCursor)
+    setSelected(null)
+  }
+
+  function changeActor(value: string) {
+    setActor(value)
+    void reload({ actor: value, entityType, period })
+  }
+
+  function changeEntityType(value: string) {
+    setEntityType(value)
+    void reload({ actor, entityType: value, period })
+  }
+
+  function changePeriod(value: string) {
+    setPeriod(value)
+    void reload({ actor, entityType, period: value })
+  }
+
+  async function loadMore() {
+    if (!cursor || loadingMore || refreshing) return
+
+    const id = requestId.current
+    setLoadingMore(true)
+    setLoadError(null)
+
+    const result = await loadAuditPage({
+      actorId: actor !== "all" && actor !== "system" ? actor : undefined,
+      entityType: entityType !== "all" ? entityType : undefined,
+      from: periodFrom(period),
+      cursor,
+    })
+
+    setLoadingMore(false)
+
+    if (id !== requestId.current) return
+    if (!result.ok) {
+      setLoadError(result.message)
+      return
+    }
+
+    setEntries((current) => {
+      const seen = new Set(current.map((entry) => entry.id))
+      return [...current, ...result.data.items.filter((entry) => !seen.has(entry.id))]
+    })
+    setCursor(result.data.nextCursor)
+  }
+
+  function toggleIdSearch() {
+    if (idSearch) {
+      // A UUID left in the box would match nothing in normal search.
+      setIdSearch(false)
+      setQuery("")
+    } else {
+      // Keep a pasted UUID, but drop a free-text term that cannot be an id.
+      if (!/^[0-9a-f-]*$/i.test(query.trim())) setQuery("")
+      setIdSearch(true)
+    }
+
+    searchRef.current?.focus()
+  }
+
+  function clearFilters() {
+    setQuery("")
+    setIdSearch(false)
+    setEntityType("all")
+    setActor("all")
+    setAction("all")
+    setPeriod("all")
+    void reload({ actor: "all", entityType: "all", period: "all" })
+  }
 
   const selectedHref = selected ? entityHref(selected.entity_type, selected.entity_id) : null
 
@@ -126,28 +256,58 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
       <PageHeader
         title="Audit log"
         description="Twelve months of administrative actions. Metadata only: never message contents, note bodies or raw email addresses."
-        meta={`${entries.length} entries`}
+        meta={cursor ? `${entries.length} loaded` : `${entries.length} entries`}
       />
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <div className="relative max-w-sm min-w-0 flex-1">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <div className="relative z-0 max-w-sm min-w-0 flex-1 focus-within:z-10">
+          {idSearch ? (
+            <Fingerprint
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-primary"
+            />
+          ) : (
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+          )}
           <Input
+            ref={searchRef}
             value={query}
             aria-label="Search the audit log"
-            placeholder="Search action, summary or actor"
-            className="pl-10"
+            aria-keyshortcuts="Shift+K"
+            data-page-search
+            placeholder={idSearch ? "Search entity id (UUID)" : "Search action, summary or actor"}
+            className="pr-24 pl-10"
             onChange={(event) => setQuery(event.target.value)}
           />
+          <button
+            type="button"
+            aria-pressed={idSearch}
+            aria-label={idSearch ? "Exit entity ID search" : "Search entity IDs only"}
+            title={idSearch ? "Exit entity ID search" : "Search entity IDs only"}
+            onClick={toggleIdSearch}
+            className={cn(
+              "absolute top-1/2 right-1.5 flex h-7 -translate-y-1/2 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+              idSearch
+                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {idSearch ? (
+              <X aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Fingerprint aria-hidden="true" className="size-3.5" />
+            )}
+            UUID
+          </button>
         </div>
         <Select
           items={actorOptions}
           value={actor}
           onValueChange={(next) => {
-            if (next) setActor(next)
+            if (next) changeActor(next)
           }}
         >
           <SelectTrigger aria-label="Filter by actor" className="w-44">
@@ -183,7 +343,7 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
           items={entityOptions}
           value={entityType}
           onValueChange={(next) => {
-            if (next) setEntityType(next)
+            if (next) changeEntityType(next)
           }}
         >
           <SelectTrigger aria-label="Filter by entity" className="w-48">
@@ -201,7 +361,7 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
           items={DATE_FILTERS.map((option) => ({ value: option.value, label: option.label }))}
           value={period}
           onValueChange={(next) => {
-            if (next) setPeriod(next)
+            if (next) changePeriod(next)
           }}
         >
           <SelectTrigger aria-label="Filter by date" className="w-40">
@@ -217,71 +377,121 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
         </Select>
       </div>
 
+      {loadError ? <InlineAlert className="mt-4">{loadError}</InlineAlert> : null}
+
       {visible.length === 0 ? (
         <EmptyState
           icon={Search}
           tone="neutral"
           title="No audit entries match"
-          description="Try another actor, action, entity or date range."
+          description={
+            cursor
+              ? "No loaded entries match. Load more to search older entries."
+              : "Try another actor, action, entity or date range."
+          }
           className="mt-6"
+          action={
+            filtersActive ? (
+              <Button type="button" variant="outline" onClick={clearFilters}>
+                <X aria-hidden="true" className="size-4" />
+                Clear filters
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
-        <div className="mt-5 overflow-hidden rounded-[20px] bg-card shadow-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[190px]">When</TableHead>
-                <TableHead className="w-[150px]">Actor</TableHead>
-                <TableHead className="w-[210px]">Action</TableHead>
-                <TableHead className="w-[160px]">Entity</TableHead>
-                <TableHead>Summary</TableHead>
-                <TableHead className="w-20" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((entry) => (
-                <TableRow
-                  key={entry.id}
-                  className="cursor-pointer"
-                  onClick={() => setSelected(entry)}
-                >
-                  <TableCell className="text-muted-foreground tabular-nums">
-                    {dateFormat.format(new Date(entry.created_at))}
-                  </TableCell>
-                  <TableCell>{entry.actor?.name ?? "System"}</TableCell>
-                  <TableCell>
-                    <span
-                      className={cn(
-                        "inline-flex max-w-[200px] items-center gap-1.5 truncate rounded-full border px-2.5 py-0.5 text-sm",
-                        toneSoft[actionTone(entry.action)],
-                      )}
-                    >
-                      {entry.action}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {entry.entity_type.replaceAll("_", " ")}
-                  </TableCell>
-                  <TableCell className="max-w-[420px] text-pretty">{entry.summary}</TableCell>
-                  <TableCell>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Open entry"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        setSelected(entry)
-                      }}
-                    >
-                      <ChevronRight aria-hidden="true" className="size-4" />
-                    </Button>
-                  </TableCell>
+        <>
+          <div
+            aria-busy={refreshing}
+            className={cn(
+              "mt-5 overflow-hidden rounded-2xl bg-card shadow-card transition-opacity",
+              refreshing && "opacity-60",
+            )}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[190px]">When</TableHead>
+                  <TableHead className="w-[150px]">Actor</TableHead>
+                  <TableHead className="w-[210px]">Action</TableHead>
+                  <TableHead className="w-[160px]">Entity</TableHead>
+                  <TableHead>Summary</TableHead>
+                  <TableHead className="w-20" />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                <AnimatePresence initial={false} mode="popLayout">
+                  {visible.map((entry) => (
+                    <motion.tr
+                      key={entry.id}
+                      layout={!reduceMotion}
+                      initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{
+                        duration: reduceMotion ? 0.12 : 0.2,
+                        ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
+                      }}
+                      className="cursor-pointer border-b border-border/70 transition-colors hover:bg-muted/40"
+                      onClick={() => setSelected(entry)}
+                    >
+                      <TableCell className="text-muted-foreground tabular-nums">
+                        {formatDateTime(entry.created_at)}
+                      </TableCell>
+                      <TableCell>
+                        <span className="flex items-center gap-2">
+                          <PersonAvatar name={entry.actor?.name ?? "System"} size="sm" />
+                          <span className="truncate">{entry.actor?.name ?? "System"}</span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={cn(
+                            "inline-flex max-w-[200px] items-center gap-1.5 truncate rounded-full border px-2.5 py-0.5 text-sm",
+                            toneSoft[actionTone(entry.action)],
+                          )}
+                        >
+                          {entry.action}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {entry.entity_type.replaceAll("_", " ")}
+                      </TableCell>
+                      <TableCell className="max-w-[420px] text-pretty">{entry.summary}</TableCell>
+                      <TableCell>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Open entry"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setSelected(entry)
+                          }}
+                        >
+                          <ChevronRight aria-hidden="true" className="size-4" />
+                        </Button>
+                      </TableCell>
+                    </motion.tr>
+                  ))}
+                </AnimatePresence>
+              </TableBody>
+            </Table>
+          </div>
+
+          {cursor ? (
+            <div className="mt-4 flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loadingMore || refreshing}
+                onClick={loadMore}
+              >
+                {loadingMore ? "Loading…" : "Load more entries"}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
 
       <Sheet
@@ -296,8 +506,7 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
               <SheetHeader>
                 <SheetTitle className="truncate pr-8">{selected.summary}</SheetTitle>
                 <SheetDescription>
-                  {dateFormat.format(new Date(selected.created_at))} ·{" "}
-                  {selected.actor?.name ?? "System"}
+                  {formatDateTime(selected.created_at)} · {selected.actor?.name ?? "System"}
                 </SheetDescription>
               </SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto px-4">
@@ -329,7 +538,7 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
 
                 <div className="mt-6">
                   <p className="mb-2 text-sm text-muted-foreground">Changes</p>
-                  <pre className="overflow-x-auto rounded-2xl bg-muted/40 p-4 font-mono text-sm ring-1 ring-border">
+                  <pre className="overflow-x-auto rounded-lg bg-muted/40 p-4 font-mono text-sm ring-1 ring-border">
                     {JSON.stringify(selected.changes, null, 2)}
                   </pre>
                 </div>
@@ -339,6 +548,7 @@ export function AuditScreen({ entries }: { entries: AuditEntry[] }) {
                     href={selectedHref}
                     className={cn(buttonVariants({ variant: "outline" }), "mt-6")}
                   >
+                    <ExternalLink aria-hidden="true" className="size-4" />
                     Open entity
                   </Link>
                 ) : null}
