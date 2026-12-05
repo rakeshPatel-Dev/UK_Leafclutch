@@ -2,9 +2,24 @@
 
 import { revalidatePath } from "next/cache"
 
-import { deleteMedia, patchMedia } from "@/lib/api/media"
+import { deleteMedia, listMediaPage, patchMedia } from "@/lib/api/media"
+import type { CursorPage } from "@/lib/api/server"
 import type { Media, MediaPatch } from "@/lib/api/types"
 import { actionFailure, type ActionResult } from "./result"
+
+export async function loadMediaPage(input: {
+  q?: string
+  visibility?: "public" | "private"
+  cursor: string | null
+}): Promise<ActionResult<CursorPage<Media>>> {
+  try {
+    const page = await listMediaPage({ q: input.q, visibility: input.visibility }, input.cursor)
+
+    return { ok: true, data: page }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
 
 export async function saveMedia(input: {
   id: string

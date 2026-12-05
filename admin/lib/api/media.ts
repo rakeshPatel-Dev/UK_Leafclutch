@@ -2,11 +2,10 @@ import "server-only"
 
 import { connection } from "next/server"
 
-import { authedRequest } from "./server"
+import { authedRequest, fetchPage, listAllPages, type CursorPage } from "./server"
 import type {
   Media,
   MediaCompleteRequest,
-  MediaList,
   MediaPatch,
   MediaUploadRequest,
   MediaUploadResponse,
@@ -14,25 +13,20 @@ import type {
 } from "./types"
 
 const MEDIA_PATH = "/admin/media"
-const PAGE_LIMIT = 100
 
 export async function listMedia(): Promise<Media[]> {
   // Reading the session uses the clock; force a request-time render.
   await connection()
 
-  const items: Media[] = []
-  let cursor: string | null = null
+  return listAllPages<Media>(MEDIA_PATH)
+}
 
-  do {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
-    if (cursor) query.set("cursor", cursor)
-
-    const page = await authedRequest<MediaList>(`${MEDIA_PATH}?${query.toString()}`)
-    items.push(...page.items)
-    cursor = page.next_cursor
-  } while (cursor)
-
-  return items
+/** One page of media, filtered by the params the contract supports. */
+export async function listMediaPage(
+  filters: { q?: string; visibility?: "public" | "private" } = {},
+  cursor: string | null = null,
+): Promise<CursorPage<Media>> {
+  return fetchPage<Media>(MEDIA_PATH, { q: filters.q, visibility: filters.visibility }, cursor)
 }
 
 export async function readMedia(id: string): Promise<Media> {

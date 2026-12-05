@@ -1,14 +1,16 @@
 "use client"
 
-import { useReducedMotion } from "framer-motion"
-import { ExternalLink, FileText, Image as ImageIcon, Plus, Search, Trash2 } from "lucide-react"
+import { ExternalLink, Save, Trash2, Undo2, Upload, X } from "lucide-react"
 import NextImage from "next/image"
 import { useRef, useState } from "react"
+import filePlaceholder from "@/components/icons/file_placeholder.webp"
+import imagePlaceholder from "@/components/icons/image_placeholder.webp"
 import { useSession } from "@/components/providers/session-provider"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
-import { FilterPill } from "@/components/shared/filter-pill"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
+import { SearchInput } from "@/components/shared/search-input"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -21,6 +23,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -30,7 +39,8 @@ import {
 } from "@/components/ui/sheet"
 import { MEDIA_FIELDS } from "@/config/media-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
-import { removeMedia, saveMedia } from "@/lib/actions/media"
+import { useActionToast } from "@/hooks/use-action-toast"
+import { loadMediaPage, removeMedia, saveMedia } from "@/lib/actions/media"
 import type { Media, MediaPatch } from "@/lib/api/types"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
@@ -63,7 +73,7 @@ function MediaThumbnail({ record, className }: { record: Media; className?: stri
   return (
     <span
       className={cn(
-        "relative flex aspect-[16/10] items-center justify-center overflow-hidden bg-muted text-muted-foreground",
+        "relative flex aspect-[16/10] items-center justify-center overflow-hidden bg-linear-to-br from-muted via-muted/50 to-primary/10",
         className,
       )}
     >
@@ -78,30 +88,42 @@ function MediaThumbnail({ record, className }: { record: Media; className?: stri
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="flex flex-col items-center gap-1.5 px-3 text-center text-sm">
-          {image ? (
-            <ImageIcon aria-hidden="true" className="size-6" />
-          ) : (
-            <FileText aria-hidden="true" className="size-6" />
-          )}
-          <span>{image ? "Preview unavailable" : "No thumbnail"}</span>
-        </span>
+        <NextImage
+          src={image ? imagePlaceholder : filePlaceholder}
+          alt=""
+          width={112}
+          height={112}
+          className="size-28 object-contain"
+        />
       )}
     </span>
   )
 }
 
-const FILTERS = [
+const VISIBILITY_FILTERS = [
   { value: "all", label: "All" },
   { value: "public", label: "Public" },
   { value: "private", label: "Private" },
-  { value: "images", label: "Images" },
-  { value: "documents", label: "Documents" },
-  { value: "missing-alt", label: "Missing alt" },
 ] as const
 
-export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
+const TYPE_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "images", label: "Images" },
+  { value: "documents", label: "Documents" },
+] as const
+
+export function MediaScreen({
+  initialRecords,
+  initialCursor,
+}: {
+  initialRecords: Media[]
+  initialCursor: string | null
+}) {
   const [records, setRecords] = useState<Media[]>(initialRecords)
+  const [cursor, setCursor] = useState<string | null>(initialCursor)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [values, setValues] = useState<Record<string, FormValues>>(() =>
     Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)])),
   )
@@ -111,16 +133,18 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
   const [activeId, setActiveId] = useState(initialRecords[0]?.id ?? "")
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState<string>("all")
+  const [visibility, setVisibility] = useState<"all" | "public" | "private">("all")
+  const [type, setType] = useState<"all" | "images" | "documents">("all")
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { track, trackResult } = useActionToast()
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [uploadAlt, setUploadAlt] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const reduceMotion = useReducedMotion()
+  const searchTimer = useRef<number | null>(null)
+  const requestId = useRef(0)
   const { role } = useSession()
   const isAdmin = role === "admin"
 
@@ -128,33 +152,124 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
   const activeValues = active ? values[active.id] : {}
   const dirty = Boolean(active) && !isSameValues(activeValues, saved[active?.id ?? ""])
   const isPublic = (id: string) => asString(values[id]?.visibility) === "public"
-  const filterCounts: Record<string, number> = {
-    all: records.length,
-    public: records.filter((record) => isPublic(record.id)).length,
-    private: records.filter((record) => !isPublic(record.id)).length,
-    images: records.filter((record) => isImage(record)).length,
-    documents: records.filter((record) => !isImage(record)).length,
-    "missing-alt": records.filter(
-      (record) => isPublic(record.id) && asString(values[record.id]?.alt_text).trim().length === 0,
-    ).length,
-  }
-  const search = query.trim().toLowerCase()
-  const visible = records.filter((record) => {
-    const entry = values[record.id]
-    const haystack =
-      `${asString(entry?.original_filename)} ${asString(entry?.alt_text)}`.toLowerCase()
-    const publicFile = asString(entry?.visibility) === "public"
-    const matchesQuery = search.length === 0 || haystack.includes(search)
-    const matchesFilter =
-      filter === "all" ||
-      (filter === "public" && publicFile) ||
-      (filter === "private" && !publicFile) ||
-      (filter === "images" && isImage(record)) ||
-      (filter === "documents" && !isImage(record)) ||
-      (filter === "missing-alt" && publicFile && asString(entry?.alt_text).trim().length === 0)
+  // Counts stay stable while a filter is applied by unioning the first page
+  // with what is loaded now.
+  const seenCount = new Set<string>()
+  const countRecords = [...initialRecords, ...records].filter((record) => {
+    if (seenCount.has(record.id)) return false
 
-    return matchesQuery && matchesFilter
+    seenCount.add(record.id)
+
+    return true
   })
+  const visibilityCounts = {
+    all: countRecords.length,
+    public: countRecords.filter((record) => isPublic(record.id)).length,
+    private: countRecords.filter((record) => !isPublic(record.id)).length,
+  }
+  const typeCounts = {
+    all: countRecords.length,
+    images: countRecords.filter((record) => isImage(record)).length,
+    documents: countRecords.filter((record) => !isImage(record)).length,
+  }
+  // The contract filters on search and visibility only; the type filter stays
+  // client-side over the loaded pages.
+  const visible = records.filter((record) => {
+    if (type === "images") return isImage(record)
+    if (type === "documents") return !isImage(record)
+    return true
+  })
+  const hasFilters = query.trim() !== "" || visibility !== "all" || type !== "all"
+
+  function mergeValues(items: Media[]) {
+    const defaults = Object.fromEntries(items.map((record) => [record.id, toValues(record)]))
+
+    setValues((current) => ({ ...defaults, ...current }))
+    setSaved((current) => ({ ...defaults, ...current }))
+  }
+
+  /** Replace the grid with the first page for the current filters. */
+  async function reload(next: { q: string; visibility: "all" | "public" | "private" }) {
+    const id = ++requestId.current
+    setRefreshing(true)
+    setLoadError(null)
+
+    const result = await loadMediaPage({
+      q: next.q.trim() || undefined,
+      visibility: next.visibility === "all" ? undefined : next.visibility,
+      cursor: null,
+    })
+
+    if (id !== requestId.current) return
+
+    setRefreshing(false)
+
+    if (!result.ok) {
+      setLoadError(result.message)
+      return
+    }
+
+    const items = result.data.items
+    setRecords(items)
+    setCursor(result.data.nextCursor)
+    mergeValues(items)
+    setActiveId((current) =>
+      items.some((item) => item.id === current) ? current : (items[0]?.id ?? ""),
+    )
+    setSelectedIds((current) =>
+      current.filter((selected) => items.some((item) => item.id === selected)),
+    )
+  }
+
+  function changeQuery(value: string) {
+    setQuery(value)
+
+    if (searchTimer.current) window.clearTimeout(searchTimer.current)
+    searchTimer.current = window.setTimeout(() => {
+      void reload({ q: value, visibility })
+    }, 250)
+  }
+
+  function changeVisibility(value: "all" | "public" | "private") {
+    if (searchTimer.current) window.clearTimeout(searchTimer.current)
+    setVisibility(value)
+    void reload({ q: query, visibility: value })
+  }
+
+  function changeType(value: "all" | "images" | "documents") {
+    setType(value)
+  }
+
+  async function loadMore() {
+    if (!cursor || loadingMore || refreshing) return
+
+    const id = requestId.current
+    setLoadingMore(true)
+    setLoadError(null)
+
+    const result = await loadMediaPage({
+      q: query.trim() || undefined,
+      visibility: visibility === "all" ? undefined : visibility,
+      cursor,
+    })
+
+    setLoadingMore(false)
+
+    if (id !== requestId.current) return
+
+    if (!result.ok) {
+      setLoadError(result.message)
+      return
+    }
+
+    const items = result.data.items
+    setRecords((current) => {
+      const seen = new Set(current.map((record) => record.id))
+      return [...current, ...items.filter((record) => !seen.has(record.id))]
+    })
+    mergeValues(items)
+    setCursor(result.data.nextCursor)
+  }
 
   function open(record: Media) {
     setActiveId(record.id)
@@ -171,17 +286,22 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
     if (selectedIds.length === 0 || pending) return
 
     setPending(true)
-    setError(null)
 
-    const results = await Promise.all(selectedIds.map((id) => removeMedia({ id, path: "/media" })))
+    let results: Awaited<ReturnType<typeof removeMedia>>[] = []
+    await trackResult(
+      Promise.all(selectedIds.map((id) => removeMedia({ id, path: "/media" }))).then((values) => {
+        results = values
+        return values.find((entry) => !entry.ok) ?? { ok: true as const, data: values }
+      }),
+      {
+        pending: `Deleting ${selectedIds.length} media file${selectedIds.length === 1 ? "" : "s"}…`,
+        success: `${selectedIds.length} media file${selectedIds.length === 1 ? "" : "s"} deleted`,
+      },
+    )
     const removed = new Set(selectedIds.filter((_, index) => results[index]?.ok))
-    const failed = results.find((result) => !result.ok)
 
     setPending(false)
     setConfirmBulkDelete(false)
-
-    if (failed && !failed.ok) setError(failed.message)
-
     setRecords((current) => current.filter((record) => !removed.has(record.id)))
     setSelectedIds([])
   }
@@ -190,7 +310,6 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
     if (!active || pending) return
 
     setPending(true)
-    setError(null)
 
     const patch: MediaPatch = {
       original_filename: asString(activeValues.original_filename),
@@ -199,14 +318,14 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
       width: typeof activeValues.width === "number" ? activeValues.width : null,
       height: typeof activeValues.height === "number" ? activeValues.height : null,
     }
-    const result = await saveMedia({ id: active.id, patch, path: "/media" })
+    const result = await trackResult(saveMedia({ id: active.id, patch, path: "/media" }), {
+      pending: `Saving “${patch.original_filename}”…`,
+      success: `“${patch.original_filename}” saved`,
+    })
 
     setPending(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     setRecords((current) =>
       current.map((record) => (record.id === result.data.id ? result.data : record)),
@@ -223,18 +342,17 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
     if (!active || pending) return
 
     setPending(true)
-    setError(null)
 
-    const result = await removeMedia({ id: active.id, path: "/media" })
+    const result = await trackResult(removeMedia({ id: active.id, path: "/media" }), {
+      pending: `Deleting “${active.original_filename}”…`,
+      success: `“${active.original_filename}” deleted`,
+    })
     const removedId = active.id
 
     setPending(false)
     setConfirmDelete(false)
 
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
+    if (!result.ok) return
 
     const remaining = records.filter((record) => record.id !== removedId)
     setRecords(remaining)
@@ -247,7 +365,6 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
 
   async function upload(file: File, altText: string) {
     setPending(true)
-    setError(null)
 
     const fileVisibility = file.type === "application/pdf" ? "private" : "public"
     const form = new FormData()
@@ -256,43 +373,41 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
     if (altText.trim()) form.set("alt_text", altText.trim())
 
     try {
-      const response = await fetch("/api/admin/media/upload", { method: "POST", body: form })
+      const media = await track(
+        (async () => {
+          const response = await fetch("/api/admin/media/upload", {
+            method: "POST",
+            body: form,
+          })
+          const body = (await response.json().catch(() => null)) as
+            Media | { error?: { message?: string } } | null
 
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          error?: { message?: string }
-        } | null
-        setError(body?.error?.message ?? "That file could not be uploaded.")
-        return
-      }
+          if (!response.ok) {
+            throw new Error(
+              (body as { error?: { message?: string } } | null)?.error?.message ??
+                "That file could not be uploaded.",
+            )
+          }
 
-      const media = (await response.json()) as Media
-      const next = toValues(media)
-
-      setRecords((current) => [media, ...current])
-      setValues((current) => ({ ...current, [media.id]: next }))
-      setSaved((current) => ({ ...current, [media.id]: cloneValues(next) }))
-      setActiveId(media.id)
-      setInspectorOpen(true)
+          return body as Media
+        })(),
+        { pending: `Uploading “${file.name}”…`, success: `“${file.name}” uploaded` },
+      )
       setQuery("")
-      setFilter("all")
+      setVisibility("all")
+      setType("all")
+      if (searchTimer.current) window.clearTimeout(searchTimer.current)
       setPendingFile(null)
       setUploadAlt("")
+      await reload({ q: "", visibility: "all" })
+      setActiveId(media.id)
+      setInspectorOpen(true)
     } catch {
-      setError("That file could not be uploaded.")
+      // The tracked operation already toasted the failure.
     } finally {
       setPending(false)
     }
   }
-
-  const errorBanner = error ? (
-    <p
-      role="alert"
-      className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-    >
-      {error}
-    </p>
-  ) : null
 
   return (
     <div className="mx-auto flex w-full flex-col">
@@ -322,52 +437,82 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
               disabled={pending}
               onClick={() => inputRef.current?.click()}
             >
-              <Plus aria-hidden="true" className="size-4" />
+              <Upload aria-hidden="true" className="size-4" />
               Upload
             </Button>
           </>
         }
       />
 
-      {errorBanner ? <div className="mt-4">{errorBanner}</div> : null}
-
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs min-w-0">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              value={query}
-              aria-label="Search media"
-              placeholder="Search media"
-              className="pl-10"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {FILTERS.map((option) => (
-              <FilterPill
-                key={option.value}
-                active={filter === option.value}
-                layoutId="media-filter-pill"
-                reduceMotion={reduceMotion}
-                count={filterCounts[option.value]}
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-              </FilterPill>
-            ))}
-          </div>
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <SearchInput
+          value={query}
+          label="Search media"
+          className="max-w-xs min-w-0"
+          onChange={changeQuery}
+        />
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
+            Visibility
+          </span>
+          <Select
+            items={VISIBILITY_FILTERS}
+            value={visibility}
+            onValueChange={(next) => {
+              if (next) changeVisibility(next)
+            }}
+          >
+            <SelectTrigger aria-label="Filter by visibility" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VISIBILITY_FILTERS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}{" "}
+                  <span className="text-muted-foreground tabular-nums">
+                    ({visibilityCounts[option.value]})
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
+            Type
+          </span>
+          <Select
+            items={TYPE_FILTERS}
+            value={type}
+            onValueChange={(next) => {
+              if (next) changeType(next)
+            }}
+          >
+            <SelectTrigger aria-label="Filter by type" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TYPE_FILTERS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}{" "}
+                  <span className="text-muted-foreground tabular-nums">
+                    ({typeCounts[option.value]})
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
+      {loadError ? <InlineAlert className="mt-4">{loadError}</InlineAlert> : null}
+
       {selectedIds.length > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card p-3 shadow-card">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card p-3 shadow-card">
           <p className="text-sm font-medium tabular-nums">{selectedIds.length} selected</p>
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds([])}>
+              <X aria-hidden="true" className="size-4" />
               Clear
             </Button>
             {isAdmin ? (
@@ -387,114 +532,154 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
       ) : null}
 
       {visible.length === 0 ? (
-        <p className="mt-8 rounded-3xl border border-dashed px-6 py-10 text-center text-sm text-pretty text-muted-foreground">
-          {records.length === 0
-            ? "No files yet. Upload the first image or document."
-            : "No files match that search and filter."}
-        </p>
+        <div className="mt-8 rounded-2xl border border-dashed px-6 py-10 text-center">
+          <p className="text-sm text-pretty text-muted-foreground">
+            {hasFilters
+              ? "No files match that search and filter."
+              : "No files yet. Upload the first image or document."}
+          </p>
+          {hasFilters ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-4"
+              onClick={() => {
+                if (searchTimer.current) window.clearTimeout(searchTimer.current)
+                setQuery("")
+                setVisibility("all")
+                setType("all")
+                void reload({ q: "", visibility: "all" })
+              }}
+            >
+              <X aria-hidden="true" className="size-4" />
+              Clear search and filter
+            </Button>
+          ) : null}
+        </div>
       ) : (
-        <AnimatedList
-          items={visible}
-          getKey={(record) => record.id}
-          className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-        >
-          {(record) => {
-            const entry = values[record.id]
-            const publicFile = asString(entry?.visibility) === "public"
-            const needsAlt = publicFile && asString(entry?.alt_text).trim().length === 0
-            const unsaved = !isSameValues(entry, saved[record.id])
-            const selected = selectedIds.includes(record.id)
+        <>
+          <div
+            aria-busy={refreshing}
+            className={cn("mt-6 transition-opacity", refreshing && "opacity-60")}
+          >
+            <AnimatedList
+              items={visible}
+              getKey={(record) => record.id}
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+            >
+              {(record) => {
+                const entry = values[record.id]
+                const publicFile = asString(entry?.visibility) === "public"
+                const needsAlt = publicFile && asString(entry?.alt_text).trim().length === 0
+                const unsaved = !isSameValues(entry, saved[record.id])
+                const selected = selectedIds.includes(record.id)
 
-            return (
-              <div key={record.id} className="group/card relative">
-                <label
-                  className={cn(
-                    "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full bg-card/90 shadow-sm ring-1 ring-border/60 transition-opacity focus-within:opacity-100 lg:focus-within:opacity-100",
-                    selected
-                      ? "opacity-100"
-                      : "opacity-100 lg:opacity-0 lg:group-hover/card:opacity-100",
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
-                    onChange={() => toggleSelected(record.id)}
-                    className="size-4 accent-primary"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => open(record)}
-                  className={cn(
-                    "group relative flex w-full flex-col overflow-hidden rounded-[20px] bg-card text-left shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                    selected && "ring-2 ring-primary/40",
-                  )}
-                >
-                  <MediaThumbnail record={record} />
-                  <span className="flex flex-col gap-1.5 p-4">
-                    <span className="truncate text-[15px] font-medium">
-                      {asString(entry?.original_filename) || "Untitled file"}
-                    </span>
-                    <span className="flex min-w-0 items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-sm",
-                          publicFile
-                            ? "bg-success/10 text-success"
-                            : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {publicFile ? "Public" : "Private"}
-                      </span>
-                      <span className="shrink-0">{formatSize(record.byte_size)}</span>
-                      {record.width && record.height ? (
-                        <span className="truncate">
-                          {record.width} × {record.height}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span
+                return (
+                  <div key={record.id} className="group/card relative">
+                    <label
                       className={cn(
-                        "line-clamp-1 text-sm text-pretty",
-                        needsAlt ? "text-warning" : "text-muted-foreground",
+                        "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full bg-card/90 shadow-sm ring-1 ring-border/60 transition-opacity focus-within:opacity-100 lg:focus-within:opacity-100",
+                        selected
+                          ? "opacity-100"
+                          : "opacity-100 lg:opacity-0 lg:group-hover/card:opacity-100",
                       )}
                     >
-                      {needsAlt
-                        ? "Alt text needed before this image can be used."
-                        : asString(entry?.alt_text) || "No alt text."}
-                    </span>
-                  </span>
-                  {unsaved ? (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-3 right-12 size-2 rounded-full bg-warning ring-2 ring-card"
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
+                        onChange={() => toggleSelected(record.id)}
+                        className="size-4 accent-primary"
                       />
-                      <span className="sr-only">Unsaved changes</span>
-                    </>
-                  ) : null}
-                </button>
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    aria-label={`Delete ${asString(entry?.original_filename) || "file"}`}
-                    title="Delete"
-                    disabled={pending}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setActiveId(record.id)
-                      setConfirmDelete(true)
-                    }}
-                    className="absolute top-3 right-3 z-20 grid size-7 place-items-center rounded-full bg-card/90 text-muted-foreground opacity-100 shadow-sm ring-1 ring-border/60 transition-opacity outline-none hover:bg-destructive/10 hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50 lg:opacity-0 lg:group-hover/card:opacity-100 lg:focus-visible:opacity-100"
-                  >
-                    <Trash2 aria-hidden="true" className="size-4" />
-                  </button>
-                ) : null}
-              </div>
-            )
-          }}
-        </AnimatedList>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => open(record)}
+                      className={cn(
+                        "group relative flex w-full flex-col overflow-hidden rounded-2xl bg-card text-left shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                        selected && "ring-2 ring-primary/40",
+                      )}
+                    >
+                      <MediaThumbnail record={record} />
+                      <span className="flex flex-col gap-1.5 p-4">
+                        <span className="truncate text-[15px] font-medium">
+                          {asString(entry?.original_filename) || "Untitled file"}
+                        </span>
+                        <span className="flex min-w-0 items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-2 py-0.5 text-sm",
+                              publicFile
+                                ? "bg-success/10 text-success"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            {publicFile ? "Public" : "Private"}
+                          </span>
+                          <span className="shrink-0">{formatSize(record.byte_size)}</span>
+                          {record.width && record.height ? (
+                            <span className="truncate">
+                              {record.width} × {record.height}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span
+                          className={cn(
+                            "line-clamp-1 text-sm text-pretty",
+                            needsAlt ? "text-warning" : "text-muted-foreground",
+                          )}
+                        >
+                          {needsAlt
+                            ? "Alt text needed before this image can be used."
+                            : asString(entry?.alt_text) || "No alt text."}
+                        </span>
+                      </span>
+                      {unsaved ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-3 right-12 size-2 rounded-full bg-warning ring-2 ring-card"
+                          />
+                          <span className="sr-only">Unsaved changes</span>
+                        </>
+                      ) : null}
+                    </button>
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${asString(entry?.original_filename) || "file"}`}
+                        title="Delete"
+                        disabled={pending}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setActiveId(record.id)
+                          setConfirmDelete(true)
+                        }}
+                        className="absolute top-3 right-3 z-20 grid size-7 place-items-center rounded-full bg-card/90 text-muted-foreground opacity-100 shadow-sm ring-1 ring-border/60 transition-opacity outline-none hover:bg-destructive/10 hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50 lg:opacity-0 lg:group-hover/card:opacity-100 lg:focus-visible:opacity-100"
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              }}
+            </AnimatedList>
+          </div>
+
+          {cursor ? (
+            <div className="mt-4 flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loadingMore || refreshing}
+                onClick={loadMore}
+              >
+                {loadingMore ? "Loading…" : "Load more files"}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
 
       <ConfirmDialog
@@ -505,6 +690,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
         confirmLabel={`Delete ${selectedIds.length}`}
         pendingLabel="Deleting…"
         pending={pending}
+        confirmIcon={Trash2}
         onConfirm={removeSelected}
       />
 
@@ -514,7 +700,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
           if (!pending) setInspectorOpen(next)
         }}
       >
-        <SheetContent className="w-full overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]">
+        <SheetContent className="overflow-hidden data-[side=right]:sm:max-w-[480px]">
           <SheetHeader>
             <SheetTitle className="truncate pr-8">
               {active ? asString(activeValues.original_filename) || "Untitled file" : "File"}
@@ -529,8 +715,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
           <div className="min-h-0 flex-1 overflow-y-auto px-4">
             {active ? (
               <>
-                <MediaThumbnail record={active} className="mb-4 rounded-2xl" />
-                {errorBanner ? <div className="mb-4">{errorBanner}</div> : null}
+                <MediaThumbnail record={active} className="mb-4 rounded-lg" />
                 <FieldGroupForm
                   groups={MEDIA_FIELDS}
                   values={activeValues}
@@ -581,9 +766,11 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
                   disabled={!dirty || pending}
                   onClick={discard}
                 >
+                  <Undo2 aria-hidden="true" className="size-4" />
                   Discard
                 </Button>
                 <Button type="button" disabled={!dirty || pending} onClick={save}>
+                  <Save aria-hidden="true" className="size-4" />
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </div>
@@ -600,6 +787,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         pending={pending}
+        confirmIcon={Trash2}
         onConfirm={remove}
       />
 
@@ -646,6 +834,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
                 setUploadAlt("")
               }}
             >
+              <X aria-hidden="true" className="size-4" />
               Cancel
             </Button>
             <Button
@@ -659,6 +848,7 @@ export function MediaScreen({ records: initialRecords }: { records: Media[] }) {
                 if (pendingFile) void upload(pendingFile, uploadAlt)
               }}
             >
+              <Upload aria-hidden="true" className="size-4" />
               {pending ? "Uploading…" : "Upload"}
             </Button>
           </DialogFooter>
