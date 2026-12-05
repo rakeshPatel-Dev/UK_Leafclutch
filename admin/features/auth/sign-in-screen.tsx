@@ -1,9 +1,10 @@
 "use client"
 
-import { Eye, EyeOff, LoaderCircle } from "lucide-react"
-import Image from "next/image"
+import { ArrowLeft, Eye, EyeOff, KeyRound, LoaderCircle, LogIn, Send } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState, type FormEvent } from "react"
+import { BrandWordmark } from "@/components/shared/brand-mark"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,14 +36,7 @@ function safeNext(value: string | undefined): string {
 function BrandLockup() {
   return (
     <div className="flex">
-      <Image
-        src="/brand/leafclutch.png"
-        alt="Leafclutch"
-        width={720}
-        height={218}
-        preload
-        className="h-10 w-auto sm:h-12"
-      />
+      <BrandWordmark className="h-10 w-auto sm:h-12" preload />
     </div>
   )
 }
@@ -221,17 +215,12 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
     setError(null)
   }
 
-  const heading =
-    step === "request"
-      ? "Reset your password"
-      : step === "mfa" || step === "enrol"
-        ? "Two-step verification"
-        : "Sign in"
+  const heading = step === "request" ? "Reset your password" : "Sign in"
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-[20px] bg-card shadow-card lg:grid-cols-[minmax(0,1fr)_460px]">
-        <aside className="hidden flex-col justify-between gap-12 border-r bg-muted/30 p-10 lg:flex">
+      <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl bg-card shadow-card lg:grid-cols-[minmax(0,1fr)_460px]">
+        <aside className="m-3 hidden flex-col justify-between gap-12 rounded-2xl bg-muted/30 p-10 lg:flex">
           <BrandLockup />
 
           <div>
@@ -337,15 +326,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                   </div>
                 </div>
 
-                {error ? (
-                  <p
-                    id="sign-in-error"
-                    role="alert"
-                    className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-                  >
-                    {error}
-                  </p>
-                ) : null}
+                {error ? <InlineAlert id="sign-in-error">error</InlineAlert> : null}
 
                 <Button
                   type="submit"
@@ -362,7 +343,10 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                       Signing in…
                     </>
                   ) : (
-                    "Continue"
+                    <>
+                      <LogIn aria-hidden="true" className="size-4" />
+                      Continue
+                    </>
                   )}
                 </Button>
 
@@ -376,6 +360,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                   }}
                   disabled={!configured}
                 >
+                  <KeyRound aria-hidden="true" className="size-4" />
                   Forgotten your password?
                 </Button>
               </form>
@@ -383,34 +368,25 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
           ) : null}
 
           {step === "mfa" ? (
-            <>
-              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-                Enter the six-digit code from your authenticator app.
-              </p>
-              <MfaForm
-                email={email.trim()}
-                busy={pending}
-                error={error}
-                onSubmit={verify}
-                onBack={backToSignIn}
-              />
-            </>
+            <MfaForm
+              email={email.trim()}
+              busy={pending}
+              error={error}
+              onSubmit={verify}
+              onBack={backToSignIn}
+            />
           ) : null}
 
           {step === "enrol" && enrolment ? (
-            <>
-              <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-                Set up two-step verification before opening the panel.
-              </p>
-              <MfaForm
-                qrCode={enrolment.qrCode}
-                secret={enrolment.secret}
-                busy={pending}
-                error={error}
-                onSubmit={verify}
-                onBack={backToSignIn}
-              />
-            </>
+            <MfaForm
+              email={email.trim()}
+              qrCode={enrolment.qrCode}
+              secret={enrolment.secret}
+              busy={pending}
+              error={error}
+              onSubmit={verify}
+              onBack={backToSignIn}
+            />
           ) : null}
 
           {step === "request" ? (
@@ -423,11 +399,12 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                 <div className="mt-8 flex flex-col gap-5">
                   <p
                     role="status"
-                    className="rounded-2xl bg-muted px-4 py-3 text-sm text-pretty text-muted-foreground"
+                    className="rounded-lg bg-muted px-4 py-3 text-sm text-pretty text-muted-foreground"
                   >
                     Check your inbox. The link expires after one hour.
                   </p>
                   <Button type="button" size="lg" className="w-full" onClick={backToSignIn}>
+                    <ArrowLeft aria-hidden="true" className="size-4" />
                     Back to sign in
                   </Button>
                 </div>
@@ -455,15 +432,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                     />
                   </div>
 
-                  {error ? (
-                    <p
-                      id="sign-in-error"
-                      role="alert"
-                      className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-                    >
-                      {error}
-                    </p>
-                  ) : null}
+                  {error ? <InlineAlert id="sign-in-error">error</InlineAlert> : null}
 
                   <Button type="submit" size="lg" className="w-full" disabled={pending}>
                     {pending ? (
@@ -475,11 +444,15 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                         Sending…
                       </>
                     ) : (
-                      "Send reset link"
+                      <>
+                        <Send aria-hidden="true" className="size-4" />
+                        Send reset link
+                      </>
                     )}
                   </Button>
 
                   <Button type="button" variant="ghost" className="w-full" onClick={backToSignIn}>
+                    <ArrowLeft aria-hidden="true" className="size-4" />
                     Back to sign in
                   </Button>
                 </form>
@@ -488,7 +461,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
           ) : null}
 
           {!configured ? (
-            <div className="mt-8 rounded-2xl border border-dashed bg-muted/30 p-4">
+            <div className="mt-8 rounded-lg border border-dashed bg-muted/30 p-4">
               <p className="text-sm font-medium">Authentication is not configured</p>
               <p className="mt-1 text-sm text-pretty text-muted-foreground">
                 Set <code className="font-mono">SUPABASE_URL</code> and{" "}
@@ -502,6 +475,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                   onClick={previewSignIn}
                   disabled={pending}
                 >
+                  <Eye aria-hidden="true" className="size-4" />
                   Preview the panel with sample data
                 </Button>
               ) : null}

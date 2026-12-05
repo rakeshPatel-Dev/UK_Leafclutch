@@ -1,5 +1,6 @@
-import Image from "next/image"
 import Link from "next/link"
+import { LogIn } from "lucide-react"
+import { CentredCard } from "@/components/shared/centred-card"
 import { Button } from "@/components/ui/button"
 
 export type InviteNoticeState =
@@ -36,28 +37,20 @@ export function InviteNotice({ state }: { state: InviteNoticeState }) {
   const copy = COPY[state]
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="w-full max-w-md rounded-[24px] bg-card p-8 shadow-card">
-        <Image
-          src="/brand/leafclutch.png"
-          alt="Leafclutch"
-          width={720}
-          height={218}
-          className="h-9 w-auto"
-        />
-        <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">{copy.title}</h1>
-        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">{copy.body}</p>
-        {state === "accepted" || state === "missing" || state === "invalid" ? (
-          <Button
-            nativeButton={false}
-            render={<Link href="/login" />}
-            className="mt-6 w-full"
-            size="lg"
-          >
-            Go to sign in
-          </Button>
-        ) : null}
-      </div>
-    </main>
+    <CentredCard>
+      <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">{copy.title}</h1>
+      <p className="mt-2 text-[15px] text-pretty text-muted-foreground">{copy.body}</p>
+      {state === "accepted" || state === "missing" || state === "invalid" ? (
+        <Button
+          nativeButton={false}
+          render={<Link href="/login" />}
+          className="mt-6 w-full"
+          size="lg"
+        >
+          <LogIn aria-hidden="true" className="size-4" />
+          Go to sign in
+        </Button>
+      ) : null}
+    </CentredCard>
   )
 }

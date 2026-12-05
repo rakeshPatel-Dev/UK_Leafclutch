@@ -1,9 +1,11 @@
 "use client"
 
-import { ArrowLeft, LoaderCircle } from "lucide-react"
+import { ArrowLeft, KeyRound, LoaderCircle, ShieldCheck } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { OtpInput } from "@/features/auth/otp-input"
 
 function blankCode(): string[] {
@@ -37,6 +39,7 @@ export function MfaForm({
   backLabel = "Use a different account",
 }: MfaFormProps) {
   const [code, setCode] = useState<string[]>(blankCode)
+  const enrolling = Boolean(qrCode)
 
   function submit(value: string) {
     if (busy) return
@@ -44,54 +47,68 @@ export function MfaForm({
   }
 
   return (
-    <div className="mt-8 flex flex-col gap-6">
-      {qrCode ? (
-        <div className="flex flex-col items-center gap-4 rounded-3xl border bg-muted/30 p-5 text-center">
-          <Image
-            src={qrCode}
-            alt="QR code for the Leafclutch admin authenticator"
-            width={168}
-            height={168}
-            unoptimized
-            className="size-42 rounded-2xl bg-white p-2"
+    <Dialog open modal>
+      <DialogContent showCloseButton={false} className="max-w-md gap-5 p-7 sm:p-8">
+        <div className="relative mx-auto size-14">
+          <span aria-hidden="true" className="absolute -inset-5 rounded-full bg-muted/50 blur-lg" />
+          <span
+            aria-hidden="true"
+            className="absolute -inset-3 rounded-full border border-border/70"
           />
-          <div className="max-w-sm">
-            <p className="text-sm font-medium">Scan with your authenticator app</p>
-            <p
-              className="mt-2 rounded-xl bg-card px-3 py-2 font-mono text-sm break-all select-all"
-              aria-label="Manual setup key"
-            >
-              {secret}
-            </p>
-            <p className="mt-2 text-sm text-pretty text-muted-foreground">
-              Then enter the six-digit code it shows.
-            </p>
+          <div className="relative flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-border">
+            <KeyRound aria-hidden="true" className="size-6" />
           </div>
         </div>
-      ) : (
-        <div className="grid gap-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-medium">Authenticator code</p>
-            <p className="text-sm text-muted-foreground">6 digits</p>
-          </div>
-          {email ? (
-            <p className="text-sm text-pretty text-muted-foreground">
-              Enter the code for <span className="font-medium text-foreground">{email}</span>.
-            </p>
-          ) : null}
-        </div>
-      )}
 
-      <form
-        noValidate
-        aria-busy={busy}
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit(code.join(""))
-        }}
-        className="flex flex-col gap-6"
-      >
-        <div className="grid gap-3">
+        <div className="grid gap-2 text-center">
+          <DialogTitle className="text-xl font-semibold tracking-[-0.02em]">
+            {enrolling ? "Set up two-step verification" : "Two-step verification"}
+          </DialogTitle>
+          <DialogDescription className="text-[15px] leading-relaxed">
+            {enrolling
+              ? email
+                ? `Add ${email} to your authenticator app before continuing.`
+                : "Add this account to your authenticator app before continuing."
+              : email
+                ? `Enter the six-digit code for ${email}.`
+                : "Enter the six-digit code from your authenticator app."}
+          </DialogDescription>
+        </div>
+
+        {qrCode ? (
+          <div className="flex flex-col items-center gap-4 rounded-2xl border bg-muted/30 p-5 text-center">
+            <Image
+              src={qrCode}
+              alt="QR code for the Leafclutch admin authenticator"
+              width={168}
+              height={168}
+              unoptimized
+              className="size-42 rounded-lg bg-white p-2"
+            />
+            <div className="max-w-sm">
+              <p className="text-sm font-medium">Scan with your authenticator app</p>
+              <p
+                className="mt-2 rounded-xl bg-card px-3 py-2 font-mono text-sm break-all select-all"
+                aria-label="Manual setup key"
+              >
+                {secret}
+              </p>
+              <p className="mt-2 text-sm text-pretty text-muted-foreground">
+                Then enter the six-digit code it shows.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <form
+          noValidate
+          aria-busy={busy}
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit(code.join(""))
+          }}
+          className="flex flex-col gap-5"
+        >
           <OtpInput
             value={code}
             onChange={(next) => {
@@ -102,42 +119,40 @@ export function MfaForm({
             invalid={Boolean(error)}
             describedBy={error ? "auth-error" : undefined}
           />
-          <p className="text-sm text-pretty text-muted-foreground">
-            Open your authenticator app and enter the current code.
-          </p>
-        </div>
 
-        {error ? (
-          <p
-            id="auth-error"
-            role="alert"
-            className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-          >
-            {error}
-          </p>
-        ) : null}
+          {error ? <InlineAlert id="auth-error">{error}</InlineAlert> : null}
 
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy ? (
-            <>
-              <LoaderCircle
-                aria-hidden="true"
-                className="size-4 animate-spin motion-reduce:animate-none"
-              />
-              Verifying…
-            </>
-          ) : (
-            "Verify and continue"
-          )}
-        </Button>
-
-        {onBack ? (
-          <Button type="button" variant="ghost" className="w-full" onClick={onBack} disabled={busy}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {backLabel}
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy ? (
+              <>
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                />
+                Verifying…
+              </>
+            ) : (
+              <>
+                <ShieldCheck aria-hidden="true" className="size-4" />
+                Verify and continue
+              </>
+            )}
           </Button>
-        ) : null}
-      </form>
-    </div>
+
+          {onBack ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              onClick={onBack}
+              disabled={busy}
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {backLabel}
+            </Button>
+          ) : null}
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -87,7 +87,13 @@ export async function proxy(request: NextRequest) {
     // Exchange a recovery code server-side so the browser never keeps it.
     if (pathname === "/admin/reset-password" && request.nextUrl.searchParams.has("code")) {
       const code = request.nextUrl.searchParams.get("code") ?? ""
-      const { error } = await supabase.auth.exchangeCodeForSession(code)
+      // auth-js 2.120 keys PKCE verifiers per flow; pass the flow id when the
+      // redirect carries one so the right verifier is used.
+      const flowId = request.nextUrl.searchParams.get("sb_flow_id") ?? undefined
+      const { error } = await supabase.auth.exchangeCodeForSession(
+        code,
+        flowId ? { flowId } : undefined,
+      )
       const clean = new URL(request.url)
       clean.search = ""
       if (error) clean.searchParams.set("error", "expired")

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { isAuthSessionMissingError } from "@supabase/supabase-js"
 import { getSupabaseConfig } from "@/lib/auth/env"
 import {
   assuranceStep,
@@ -33,7 +34,17 @@ export async function POST(request: Request) {
   const { error } = await supabase.auth.updateUser({ password })
 
   if (error) {
-    return authError(401, "invalid_token", "This reset link has expired. Request a new one.")
+    // Only a missing recovery session means the link is spent; any other failure
+    // (weak password, rate limit) keeps the form so the user can retry.
+    if (isAuthSessionMissingError(error)) {
+      return authError(401, "invalid_token", "This reset link has expired. Request a new one.")
+    }
+
+    return authError(
+      error.status ?? 400,
+      error.code ?? "invalid_password",
+      "The password could not be changed. Try again.",
+    )
   }
 
   const step = await assuranceStep(supabase)

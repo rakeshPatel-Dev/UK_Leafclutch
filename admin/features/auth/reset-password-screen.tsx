@@ -1,10 +1,11 @@
 "use client"
 
-import { LoaderCircle } from "lucide-react"
-import Image from "next/image"
+import { ArrowLeft, LoaderCircle, Save, Send } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import { CentredCard } from "@/components/shared/centred-card"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -211,234 +212,206 @@ export function ResetPasswordScreen({
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="w-full max-w-md rounded-[24px] bg-card p-8 shadow-card">
-        <Image
-          src="/brand/leafclutch.png"
-          alt="Leafclutch"
-          width={720}
-          height={218}
-          className="h-9 w-auto"
-        />
+    <CentredCard>
+      {step === "checking" ? (
+        <p className="mt-8 flex items-center gap-2 text-[15px] text-muted-foreground">
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+          Checking your reset link…
+        </p>
+      ) : null}
 
-        {step === "checking" ? (
-          <p className="mt-8 flex items-center gap-2 text-[15px] text-muted-foreground">
-            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-            Checking your reset link…
+      {step === "unconfigured" ? (
+        <>
+          <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
+            Authentication is not configured
+          </h1>
+          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+            Set the Supabase server variables before resetting a password.
           </p>
-        ) : null}
+          <Button
+            nativeButton={false}
+            render={<Link href="/login" />}
+            className="mt-6 w-full"
+            size="lg"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back to sign in
+          </Button>
+        </>
+      ) : null}
 
-        {step === "unconfigured" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
-              Authentication is not configured
-            </h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              Set the Supabase server variables before resetting a password.
-            </p>
-            <Button
-              nativeButton={false}
-              render={<Link href="/login" />}
-              className="mt-6 w-full"
-              size="lg"
-            >
-              Back to sign in
-            </Button>
-          </>
-        ) : null}
+      {step === "expired" ? (
+        <>
+          <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
+            This reset link has expired
+          </h1>
+          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+            Request a new link, or ask an Admin to reset your password.
+          </p>
+          <Button className="mt-6 w-full" size="lg" onClick={() => setStep("request")}>
+            <Send aria-hidden="true" className="size-4" />
+            Request a new link
+          </Button>
+          <Button
+            nativeButton={false}
+            render={<Link href="/login" />}
+            variant="ghost"
+            className="mt-2 w-full"
+            size="lg"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back to sign in
+          </Button>
+        </>
+      ) : null}
 
-        {step === "expired" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
-              This reset link has expired
-            </h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              Request a new link, or ask an Admin to reset your password.
-            </p>
-            <Button className="mt-6 w-full" size="lg" onClick={() => setStep("request")}>
-              Request a new link
+      {step === "password" ? (
+        <>
+          <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Set a new password</h1>
+          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+            {email ? `For ${email}. ` : ""}Use at least 12 characters.
+          </p>
+
+          <form noValidate onSubmit={handlePassword} className="mt-8 flex flex-col gap-5">
+            <div className="grid gap-2">
+              <Label htmlFor="new-password">New password</Label>
+              <Input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                autoFocus
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  setError(null)
+                }}
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="confirm-password">Confirm password</Label>
+              <Input
+                id="confirm-password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmation}
+                onChange={(event) => {
+                  setConfirmation(event.target.value)
+                  setError(null)
+                }}
+              />
+            </div>
+
+            {error ? <InlineAlert>{error}</InlineAlert> : null}
+
+            <Button type="submit" size="lg" className="w-full" disabled={pending}>
+              {pending ? (
+                <>
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                  />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <Save aria-hidden="true" className="size-4" />
+                  Save password
+                </>
+              )}
             </Button>
+          </form>
+        </>
+      ) : null}
+
+      {step === "mfa" ? (
+        <MfaForm email={email} busy={pending} error={error} onSubmit={verify} />
+      ) : null}
+
+      {step === "enrol" && enrolment ? (
+        <MfaForm
+          email={email}
+          qrCode={enrolment.qrCode}
+          secret={enrolment.secret}
+          busy={pending}
+          error={error}
+          onSubmit={verify}
+        />
+      ) : null}
+
+      {step === "request" ? (
+        <>
+          <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Reset your password</h1>
+          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+            We will email a reset link if the address belongs to a staff account.
+          </p>
+
+          <form noValidate onSubmit={handleRequest} className="mt-8 flex flex-col gap-5">
+            <div className="grid gap-2">
+              <Label htmlFor="reset-email">Email</Label>
+              <Input
+                id="reset-email"
+                type="email"
+                autoComplete="email"
+                autoFocus
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setError(null)
+                }}
+              />
+            </div>
+
+            {error ? <InlineAlert>{error}</InlineAlert> : null}
+
+            <Button type="submit" size="lg" className="w-full" disabled={pending}>
+              {pending ? (
+                <>
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                  />
+                  Sending…
+                </>
+              ) : (
+                <>
+                  <Send aria-hidden="true" className="size-4" />
+                  Send reset link
+                </>
+              )}
+            </Button>
+
             <Button
               nativeButton={false}
               render={<Link href="/login" />}
               variant="ghost"
-              className="mt-2 w-full"
+              className="w-full"
               size="lg"
             >
+              <ArrowLeft aria-hidden="true" className="size-4" />
               Back to sign in
             </Button>
-          </>
-        ) : null}
+          </form>
+        </>
+      ) : null}
 
-        {step === "password" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Set a new password</h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              {email ? `For ${email}. ` : ""}Use at least 12 characters.
-            </p>
-
-            <form noValidate onSubmit={handlePassword} className="mt-8 flex flex-col gap-5">
-              <div className="grid gap-2">
-                <Label htmlFor="new-password">New password</Label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  autoFocus
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value)
-                    setError(null)
-                  }}
-                />
-              </div>
-
-              <div className="grid gap-2">
-                <Label htmlFor="confirm-password">Confirm password</Label>
-                <Input
-                  id="confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmation}
-                  onChange={(event) => {
-                    setConfirmation(event.target.value)
-                    setError(null)
-                  }}
-                />
-              </div>
-
-              {error ? (
-                <p
-                  role="alert"
-                  className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-                >
-                  {error}
-                </p>
-              ) : null}
-
-              <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                {pending ? (
-                  <>
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                    />
-                    Saving…
-                  </>
-                ) : (
-                  "Save password"
-                )}
-              </Button>
-            </form>
-          </>
-        ) : null}
-
-        {step === "mfa" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
-              Two-step verification
-            </h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              Enter the current code from your authenticator app.
-            </p>
-            <MfaForm email={email} busy={pending} error={error} onSubmit={verify} />
-          </>
-        ) : null}
-
-        {step === "enrol" && enrolment ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">
-              Set up two-step verification
-            </h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              Add this account to your authenticator app before continuing.
-            </p>
-            <MfaForm
-              qrCode={enrolment.qrCode}
-              secret={enrolment.secret}
-              busy={pending}
-              error={error}
-              onSubmit={verify}
-            />
-          </>
-        ) : null}
-
-        {step === "request" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Reset your password</h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              We will email a reset link if the address belongs to a staff account.
-            </p>
-
-            <form noValidate onSubmit={handleRequest} className="mt-8 flex flex-col gap-5">
-              <div className="grid gap-2">
-                <Label htmlFor="reset-email">Email</Label>
-                <Input
-                  id="reset-email"
-                  type="email"
-                  autoComplete="email"
-                  autoFocus
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value)
-                    setError(null)
-                  }}
-                />
-              </div>
-
-              {error ? (
-                <p
-                  role="alert"
-                  className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-                >
-                  {error}
-                </p>
-              ) : null}
-
-              <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                {pending ? (
-                  <>
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                    />
-                    Sending…
-                  </>
-                ) : (
-                  "Send reset link"
-                )}
-              </Button>
-
-              <Button
-                nativeButton={false}
-                render={<Link href="/login" />}
-                variant="ghost"
-                className="w-full"
-                size="lg"
-              >
-                Back to sign in
-              </Button>
-            </form>
-          </>
-        ) : null}
-
-        {step === "sent" ? (
-          <>
-            <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Check your inbox</h1>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-              The reset link expires after one hour. Check your spam folder if it does not arrive.
-            </p>
-            <Button
-              nativeButton={false}
-              render={<Link href="/login" />}
-              className="mt-6 w-full"
-              size="lg"
-            >
-              Back to sign in
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </main>
+      {step === "sent" ? (
+        <>
+          <h1 className="mt-8 text-2xl font-semibold tracking-[-0.03em]">Check your inbox</h1>
+          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+            The reset link expires after one hour. Check your spam folder if it does not arrive.
+          </p>
+          <Button
+            nativeButton={false}
+            render={<Link href="/login" />}
+            className="mt-6 w-full"
+            size="lg"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back to sign in
+          </Button>
+        </>
+      ) : null}
+    </CentredCard>
   )
 }

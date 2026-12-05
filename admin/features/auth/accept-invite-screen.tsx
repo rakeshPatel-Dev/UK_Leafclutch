@@ -1,8 +1,10 @@
 "use client"
 
-import { LoaderCircle } from "lucide-react"
+import { LoaderCircle, UserPlus } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState, type FormEvent } from "react"
+import { CentredCard } from "@/components/shared/centred-card"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -139,90 +141,85 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-5 py-10">
-      <div className="w-full max-w-md rounded-[24px] bg-card p-8 shadow-card">
-        <p className="text-sm font-medium tracking-[0.12em] text-muted-foreground uppercase">
-          Staff invitation
-        </p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">
-          Welcome, {invite.name.split(" ")[0]}
-        </h1>
-        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-          Set a password for <span className="font-medium text-foreground">{invite.email}</span>.
-          Your account is a {invite.role.toLowerCase()} account.
-        </p>
+    <CentredCard brand={false}>
+      <p className="text-sm font-medium tracking-[0.12em] text-muted-foreground uppercase">
+        Staff invitation
+      </p>
+      <h1 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">
+        Welcome, {invite.name.split(" ")[0]}
+      </h1>
+      <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+        Set a password for <span className="font-medium text-foreground">{invite.email}</span>. Your
+        account is a {invite.role.toLowerCase()} account.
+      </p>
 
-        {step === "password" ? (
-          <form noValidate onSubmit={handlePassword} className="mt-8 flex flex-col gap-5">
-            <div className="grid gap-2">
-              <Label htmlFor="new-password">Password</Label>
-              <Input
-                id="new-password"
-                type="password"
-                autoComplete="new-password"
-                autoFocus
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value)
-                  setError(null)
-                }}
-              />
-              <p className="text-sm text-muted-foreground">At least 12 characters.</p>
-            </div>
+      {step === "password" ? (
+        <form noValidate onSubmit={handlePassword} className="mt-8 flex flex-col gap-5">
+          <div className="grid gap-2">
+            <Label htmlFor="new-password">Password</Label>
+            <Input
+              id="new-password"
+              type="password"
+              autoComplete="new-password"
+              autoFocus
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                setError(null)
+              }}
+            />
+            <p className="text-sm text-muted-foreground">At least 12 characters.</p>
+          </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="confirm-password">Confirm password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmation}
-                onChange={(event) => {
-                  setConfirmation(event.target.value)
-                  setError(null)
-                }}
-              />
-            </div>
+          <div className="grid gap-2">
+            <Label htmlFor="confirm-password">Confirm password</Label>
+            <Input
+              id="confirm-password"
+              type="password"
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(event) => {
+                setConfirmation(event.target.value)
+                setError(null)
+              }}
+            />
+          </div>
 
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-pretty text-destructive"
-              >
-                {error}
-              </p>
-            ) : null}
+          {error ? <InlineAlert>{error}</InlineAlert> : null}
 
-            <Button type="submit" size="lg" className="w-full" disabled={pending}>
-              {pending ? (
-                <>
-                  <LoaderCircle
-                    aria-hidden="true"
-                    className="size-4 animate-spin motion-reduce:animate-none"
-                  />
-                  Creating your account…
-                </>
-              ) : (
-                "Create account"
-              )}
-            </Button>
-          </form>
-        ) : null}
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>
+            {pending ? (
+              <>
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                />
+                Creating your account…
+              </>
+            ) : (
+              <>
+                <UserPlus aria-hidden="true" className="size-4" />
+                Create account
+              </>
+            )}
+          </Button>
+        </form>
+      ) : null}
 
-        {step === "mfa" ? (
-          <MfaForm email={invite.email} busy={pending} error={error} onSubmit={verify} />
-        ) : null}
+      {step === "mfa" ? (
+        <MfaForm email={invite.email} busy={pending} error={error} onSubmit={verify} />
+      ) : null}
 
-        {step === "enrol" && enrolment ? (
-          <MfaForm
-            qrCode={enrolment.qrCode}
-            secret={enrolment.secret}
-            busy={pending}
-            error={error}
-            onSubmit={verify}
-          />
-        ) : null}
-      </div>
-    </main>
+      {step === "enrol" && enrolment ? (
+        <MfaForm
+          email={invite.email}
+          qrCode={enrolment.qrCode}
+          secret={enrolment.secret}
+          busy={pending}
+          error={error}
+          onSubmit={verify}
+        />
+      ) : null}
+    </CentredCard>
   )
 }
