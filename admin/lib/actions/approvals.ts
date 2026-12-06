@@ -2,9 +2,17 @@
 
 import { revalidatePath } from "next/cache"
 
-import { createApproval, revokeApproval } from "@/lib/api/approvals"
+import { createApproval, listApprovals, revokeApproval } from "@/lib/api/approvals"
 import type { Approval, ApprovalCreate } from "@/lib/api/types"
 import { actionFailure, type ActionResult } from "./result"
+
+export async function loadApprovalsAction(): Promise<ActionResult<Approval[]>> {
+  try {
+    return { ok: true, data: await listApprovals() }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
 
 export async function recordApproval(input: {
   approval: ApprovalCreate

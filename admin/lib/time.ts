@@ -56,6 +56,27 @@ export function daysLeft(value: string | null | undefined): number | null {
   return Math.round((end - today) / 86_400_000)
 }
 
+/** Add whole months to a civil date, clamping to the target month's last day. */
+export function addMonths(value: string, months: number): string {
+  const [year, month, day] = value.split("-").map(Number)
+  if (!year || !month || !day) return ""
+
+  const base = new Date(Date.UTC(year, month - 1 + months, 1))
+  const lastDay = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate()
+  base.setUTCDate(Math.min(day, lastDay))
+
+  return base.toISOString().slice(0, 10)
+}
+
+/** Whole months between two civil dates, rounded to the nearest month. */
+export function monthsBetween(from: string, to: string): number {
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number)
+  const [toYear, toMonth, toDay] = to.split("-").map(Number)
+  if (!fromYear || !fromMonth || !fromDay || !toYear || !toMonth || !toDay) return 0
+
+  return Math.round((toYear - fromYear) * 12 + (toMonth - fromMonth) + (toDay - fromDay) / 31)
+}
+
 /** Half-hour slots for the working-hours and enquiry time pickers. */
 export const TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const value = `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`
