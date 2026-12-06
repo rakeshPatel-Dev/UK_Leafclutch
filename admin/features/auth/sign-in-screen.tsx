@@ -79,8 +79,14 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
   const [pending, setPending] = useState(false)
 
   function finish() {
+    // Reset every field before leaving so the cached sign-in route does not
+    // reappear after sign-out with the previous email or MFA modal still set.
+    setStep("credentials")
+    setEmail("")
     setPassword("")
     setEnrolment(null)
+    setRequestSent(false)
+    setError(null)
     router.replace(nextPath)
     router.refresh()
   }
@@ -326,7 +332,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                   </div>
                 </div>
 
-                {error ? <InlineAlert id="sign-in-error">error</InlineAlert> : null}
+                {error ? <InlineAlert id="sign-in-error">{error}</InlineAlert> : null}
 
                 <Button
                   type="submit"
@@ -432,7 +438,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
                     />
                   </div>
 
-                  {error ? <InlineAlert id="sign-in-error">error</InlineAlert> : null}
+                  {error ? <InlineAlert id="sign-in-error">{error}</InlineAlert> : null}
 
                   <Button type="submit" size="lg" className="w-full" disabled={pending}>
                     {pending ? (

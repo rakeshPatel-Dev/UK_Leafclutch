@@ -49,6 +49,26 @@ export function MfaForm({
   return (
     <Dialog open modal>
       <DialogContent showCloseButton={false} className="max-w-md gap-5 p-7 sm:p-8">
+        <div
+          role="group"
+          aria-label="Step 2 of 2: verification"
+          className="flex items-center justify-center gap-2 text-xs font-medium"
+        >
+          <span aria-hidden="true" className="flex items-center gap-1.5 text-muted-foreground">
+            <span className="flex size-5 items-center justify-center rounded-full bg-muted text-[11px] tabular-nums">
+              1
+            </span>
+            Sign in
+          </span>
+          <span aria-hidden="true" className="h-px w-6 bg-border" />
+          <span aria-hidden="true" className="flex items-center gap-1.5 text-primary">
+            <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground tabular-nums">
+              2
+            </span>
+            Verification
+          </span>
+        </div>
+
         <div className="relative mx-auto size-14">
           <span aria-hidden="true" className="absolute -inset-5 rounded-full bg-muted/50 blur-lg" />
           <span
