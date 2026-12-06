@@ -57,8 +57,10 @@ export function FieldGroupForm({
   return (
     <form
       className={cn(
-        "@container rounded-2xl bg-card shadow-card",
-        !embedded && "h-full lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden",
+        "@container",
+        embedded
+          ? ""
+          : "h-full rounded-2xl bg-card shadow-card lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden",
       )}
     >
       <div className={cn(!embedded && "min-h-0 flex-1 overflow-y-auto")}>
@@ -68,7 +70,7 @@ export function FieldGroupForm({
             className={cn(
               "border-b last:border-b-0",
               embedded
-                ? "px-5 py-5"
+                ? "px-0 py-0 first:pt-0 last:pb-0"
                 : "grid gap-6 px-6 py-7 @2xl:grid-cols-[220px_minmax(0,1fr)] @2xl:gap-10 @2xl:px-8",
             )}
           >

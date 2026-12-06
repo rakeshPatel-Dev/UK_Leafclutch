@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { deleteMedia, listMediaPage, patchMedia } from "@/lib/api/media"
+import { deleteMedia, listMediaPage, patchMedia, readMedia } from "@/lib/api/media"
 import type { CursorPage } from "@/lib/api/server"
 import type { Media, MediaPatch } from "@/lib/api/types"
 import { actionFailure, type ActionResult } from "./result"
@@ -16,6 +16,15 @@ export async function loadMediaPage(input: {
     const page = await listMediaPage({ q: input.q, visibility: input.visibility }, input.cursor)
 
     return { ok: true, data: page }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+/** Fresh row for the inspector: uploader and technical metadata can change. */
+export async function loadMedia(input: { id: string }): Promise<ActionResult<Media>> {
+  try {
+    return { ok: true, data: await readMedia(input.id) }
   } catch (error) {
     return actionFailure(error)
   }

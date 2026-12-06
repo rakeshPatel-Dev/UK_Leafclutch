@@ -2,12 +2,20 @@
 
 import { ExternalLink, Save, Trash2, Undo2, Upload, X } from "lucide-react"
 import NextImage from "next/image"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import filePlaceholder from "@/components/icons/file_placeholder.webp"
 import imagePlaceholder from "@/components/icons/image_placeholder.webp"
 import { useSession } from "@/components/providers/session-provider"
+import { useInvalidatePickerRecords } from "@/components/providers/picker-records-provider"
 import { AnimatedList } from "@/components/shared/animated-list"
+import { Chip } from "@/components/shared/chip"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import {
+  DetailHeader,
+  DetailRow,
+  DetailRows,
+  DetailSection,
+} from "@/components/shared/detail-panel"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
@@ -29,20 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetFooter } from "@/components/ui/sheet"
 import { MEDIA_FIELDS } from "@/config/media-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useActionToast } from "@/hooks/use-action-toast"
-import { loadMediaPage, removeMedia, saveMedia } from "@/lib/actions/media"
+import { loadMedia, loadMediaPage, removeMedia, saveMedia } from "@/lib/actions/media"
 import type { Media, MediaPatch } from "@/lib/api/types"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
+import { formatDate } from "@/lib/time"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
@@ -146,11 +148,40 @@ export function MediaScreen({
   const searchTimer = useRef<number | null>(null)
   const requestId = useRef(0)
   const { role } = useSession()
+  const invalidatePickers = useInvalidatePickerRecords()
   const isAdmin = role === "admin"
 
   const active = records.find((record) => record.id === activeId) ?? records[0]
   const activeValues = active ? values[active.id] : {}
   const dirty = Boolean(active) && !isSameValues(activeValues, saved[active?.id ?? ""])
+  const dirtyRef = useRef(dirty)
+  useEffect(() => {
+    dirtyRef.current = dirty
+  }, [dirty])
+
+  // Re-read the row when the inspector opens so the uploader and technical
+  // metadata are current; never clobber unsaved edits.
+  useEffect(() => {
+    if (!inspectorOpen || !activeId) return
+
+    let alive = true
+
+    void loadMedia({ id: activeId }).then((result) => {
+      if (!alive || !result.ok) return
+
+      const fresh = result.data
+      setRecords((current) => current.map((record) => (record.id === fresh.id ? fresh : record)))
+
+      if (!dirtyRef.current) {
+        setValues((current) => ({ ...current, [fresh.id]: toValues(fresh) }))
+        setSaved((current) => ({ ...current, [fresh.id]: toValues(fresh) }))
+      }
+    })
+
+    return () => {
+      alive = false
+    }
+  }, [activeId, inspectorOpen])
   const isPublic = (id: string) => asString(values[id]?.visibility) === "public"
   // Counts stay stable while a filter is applied by unioning the first page
   // with what is loaded now.
@@ -302,6 +333,7 @@ export function MediaScreen({
 
     setPending(false)
     setConfirmBulkDelete(false)
+    if (removed.size > 0) invalidatePickers()
     setRecords((current) => current.filter((record) => !removed.has(record.id)))
     setSelectedIds([])
   }
@@ -327,6 +359,7 @@ export function MediaScreen({
 
     if (!result.ok) return
 
+    invalidatePickers()
     setRecords((current) =>
       current.map((record) => (record.id === result.data.id ? result.data : record)),
     )
@@ -354,6 +387,7 @@ export function MediaScreen({
 
     if (!result.ok) return
 
+    invalidatePickers()
     const remaining = records.filter((record) => record.id !== removedId)
     setRecords(remaining)
 
@@ -400,6 +434,7 @@ export function MediaScreen({
       setPendingFile(null)
       setUploadAlt("")
       await reload({ q: "", visibility: "all" })
+      invalidatePickers()
       setActiveId(media.id)
       setInspectorOpen(true)
     } catch {
@@ -701,30 +736,46 @@ export function MediaScreen({
         }}
       >
         <SheetContent className="overflow-hidden data-[side=right]:sm:max-w-[480px]">
-          <SheetHeader>
-            <SheetTitle className="truncate pr-8">
-              {active ? asString(activeValues.original_filename) || "Untitled file" : "File"}
-            </SheetTitle>
-            <SheetDescription>
-              {active
-                ? `${active.uploader?.name ?? "System"} · ${active.created_at.slice(0, 10)} · ${formatSize(active.byte_size)}`
-                : null}
-            </SheetDescription>
-          </SheetHeader>
+          {active ? (
+            <>
+              <DetailHeader
+                media={<MediaThumbnail record={active} className="size-14 rounded-xl" />}
+                title={asString(activeValues.original_filename) || "Untitled file"}
+                subtitle={`${active.uploader?.name ?? "System"} · ${formatDate(active.created_at)}`}
+                chips={
+                  <>
+                    <Chip tone={active.visibility === "public" ? "info" : "neutral"} dot>
+                      {active.visibility === "public" ? "Public" : "Private"}
+                    </Chip>
+                    <Chip>{isImage(active) ? "Image" : "Document"}</Chip>
+                  </>
+                }
+              />
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4">
-            {active ? (
-              <>
-                <MediaThumbnail record={active} className="mb-4 rounded-lg" />
-                <FieldGroupForm
-                  groups={MEDIA_FIELDS}
-                  values={activeValues}
-                  idPrefix={`media-${active.id}`}
-                  onChange={(next) => setValues((current) => ({ ...current, [active.id]: next }))}
-                />
-              </>
-            ) : null}
-          </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <DetailSection title="Overview">
+                  <DetailRows>
+                    <DetailRow label="Type">{active.mime_type}</DetailRow>
+                    <DetailRow label="Size">{formatSize(active.byte_size)}</DetailRow>
+                    <DetailRow label="Dimensions">
+                      {active.width && active.height ? `${active.width} × ${active.height}` : "—"}
+                    </DetailRow>
+                    <DetailRow label="Uploaded">{formatDate(active.created_at)}</DetailRow>
+                  </DetailRows>
+                </DetailSection>
+
+                <DetailSection>
+                  <FieldGroupForm
+                    groups={MEDIA_FIELDS}
+                    values={activeValues}
+                    embedded
+                    idPrefix={`media-${active.id}`}
+                    onChange={(next) => setValues((current) => ({ ...current, [active.id]: next }))}
+                  />
+                </DetailSection>
+              </div>
+            </>
+          ) : null}
 
           <SheetFooter>
             <div className="flex flex-wrap items-center justify-between gap-2">
