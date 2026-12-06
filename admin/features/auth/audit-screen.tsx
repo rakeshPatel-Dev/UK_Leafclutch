@@ -1,9 +1,11 @@
 "use client"
 
 import { ChevronRight, ExternalLink, Fingerprint, Search, X } from "lucide-react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { EmptyState } from "@/components/shared/empty-state"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
@@ -32,8 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { AuditEntry } from "@/lib/api/types"
 import { loadAuditPage } from "@/lib/actions/audit"
+import { unwrapResult } from "@/lib/actions/result"
+import { queryKeys } from "@/lib/api/query-keys"
+import type { AuditEntry } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/time"
 import { toneSoft, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
@@ -44,6 +48,16 @@ const DATE_FILTERS = [
   { value: "30", label: "Last 30 days" },
   { value: "90", label: "Last 90 days" },
 ] as const
+
+/** The `from` date for a "last N days" filter, as `yyyy-mm-dd`. */
+function periodFrom(value: string): string | undefined {
+  if (value === "all") return undefined
+
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() - Number(value))
+
+  return date.toISOString().slice(0, 10)
+}
 
 /** Colour by action family, so a scan separates content from access changes. */
 function actionTone(action: string): Tone {
@@ -78,11 +92,6 @@ export function AuditScreen({
   initialEntries: AuditEntry[]
   initialCursor: string | null
 }) {
-  const [entries, setEntries] = useState<AuditEntry[]>(initialEntries)
-  const [cursor, setCursor] = useState<string | null>(initialCursor)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [idSearch, setIdSearch] = useState(false)
   const [entityType, setEntityType] = useState("all")
@@ -91,8 +100,45 @@ export function AuditScreen({
   const [period, setPeriod] = useState<string>("all")
   const [selected, setSelected] = useState<AuditEntry | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const requestId = useRef(0)
   const reduceMotion = useReducedMotion()
+
+  const queryKey = useMemo(
+    () =>
+      queryKeys.audit.list({
+        actor_id: actor !== "all" && actor !== "system" ? actor : undefined,
+        entity_type: entityType !== "all" ? entityType : undefined,
+        from: periodFrom(period),
+      }),
+    [actor, entityType, period],
+  )
+  const filterless = actor === "all" && entityType === "all" && period === "all"
+
+  const { data, error, isFetchingNextPage, isPlaceholderData, hasNextPage, fetchNextPage } =
+    useInfiniteQuery({
+      queryKey,
+      queryFn: async ({ pageParam }) =>
+        unwrapResult(
+          await loadAuditPage({
+            actorId: actor !== "all" && actor !== "system" ? actor : undefined,
+            entityType: entityType !== "all" ? entityType : undefined,
+            from: periodFrom(period),
+            cursor: pageParam,
+          }),
+        ),
+      initialPageParam: null as string | null,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      initialData: filterless
+        ? { pages: [{ items: initialEntries, nextCursor: initialCursor }], pageParams: [null] }
+        : undefined,
+      placeholderData: keepPreviousData,
+      refetchOnWindowFocus: true,
+    })
+
+  const entries = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data])
+  // Dim only while a filter change shows the previous page's placeholder.
+  const refreshing = isPlaceholderData
+  const loadingMore = isFetchingNextPage
+  const loadError = error ? error.message : null
 
   const optionEntries = [...initialEntries, ...entries]
   const entityTypes = Array.from(new Set(optionEntries.map((entry) => entry.entity_type))).sort()
@@ -145,84 +191,19 @@ export function AuditScreen({
     action !== "all" ||
     period !== "all"
 
-  function periodFrom(value: string): string | undefined {
-    if (value === "all") return undefined
-
-    const date = new Date()
-    date.setUTCDate(date.getUTCDate() - Number(value))
-
-    return date.toISOString().slice(0, 10)
-  }
-
-  /** Replace the table with the first page for the server-side filters. */
-  async function reload(next: { actor: string; entityType: string; period: string }) {
-    const id = ++requestId.current
-    setRefreshing(true)
-    setLoadError(null)
-
-    const result = await loadAuditPage({
-      actorId: next.actor !== "all" && next.actor !== "system" ? next.actor : undefined,
-      entityType: next.entityType !== "all" ? next.entityType : undefined,
-      from: periodFrom(next.period),
-      cursor: null,
-    })
-
-    if (id !== requestId.current) return
-
-    setRefreshing(false)
-
-    if (!result.ok) {
-      setLoadError(result.message)
-      return
-    }
-
-    setEntries(result.data.items)
-    setCursor(result.data.nextCursor)
-    setSelected(null)
-  }
-
   function changeActor(value: string) {
     setActor(value)
-    void reload({ actor: value, entityType, period })
+    setSelected(null)
   }
 
   function changeEntityType(value: string) {
     setEntityType(value)
-    void reload({ actor, entityType: value, period })
+    setSelected(null)
   }
 
   function changePeriod(value: string) {
     setPeriod(value)
-    void reload({ actor, entityType, period: value })
-  }
-
-  async function loadMore() {
-    if (!cursor || loadingMore || refreshing) return
-
-    const id = requestId.current
-    setLoadingMore(true)
-    setLoadError(null)
-
-    const result = await loadAuditPage({
-      actorId: actor !== "all" && actor !== "system" ? actor : undefined,
-      entityType: entityType !== "all" ? entityType : undefined,
-      from: periodFrom(period),
-      cursor,
-    })
-
-    setLoadingMore(false)
-
-    if (id !== requestId.current) return
-    if (!result.ok) {
-      setLoadError(result.message)
-      return
-    }
-
-    setEntries((current) => {
-      const seen = new Set(current.map((entry) => entry.id))
-      return [...current, ...result.data.items.filter((entry) => !seen.has(entry.id))]
-    })
-    setCursor(result.data.nextCursor)
+    setSelected(null)
   }
 
   function toggleIdSearch() {
@@ -246,7 +227,7 @@ export function AuditScreen({
     setActor("all")
     setAction("all")
     setPeriod("all")
-    void reload({ actor: "all", entityType: "all", period: "all" })
+    setSelected(null)
   }
 
   const selectedHref = selected ? entityHref(selected.entity_type, selected.entity_id) : null
@@ -256,7 +237,7 @@ export function AuditScreen({
       <PageHeader
         title="Audit log"
         description="Twelve months of administrative actions. Metadata only: never message contents, note bodies or raw email addresses."
-        meta={cursor ? `${entries.length} loaded` : `${entries.length} entries`}
+        meta={hasNextPage ? `${entries.length} loaded` : `${entries.length} entries`}
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -385,7 +366,7 @@ export function AuditScreen({
           tone="neutral"
           title="No audit entries match"
           description={
-            cursor
+            hasNextPage
               ? "No loaded entries match. Load more to search older entries."
               : "Try another actor, action, entity or date range."
           }
@@ -479,13 +460,13 @@ export function AuditScreen({
             </Table>
           </div>
 
-          {cursor ? (
+          {hasNextPage ? (
             <div className="mt-4 flex justify-center">
               <Button
                 type="button"
                 variant="outline"
                 disabled={loadingMore || refreshing}
-                onClick={loadMore}
+                onClick={() => void fetchNextPage()}
               >
                 {loadingMore ? "Loading…" : "Load more entries"}
               </Button>
