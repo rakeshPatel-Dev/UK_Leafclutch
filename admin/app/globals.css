@@ -265,20 +265,22 @@ body {
   }
 }
 
-/* Raised primary surface, mixed from the current primary so both themes work. */
+/* Raised primary surface, mixed from the current primary so both themes work.
+   Tabs and pills sit a shade darker than the base primary so the active state
+   separates from the lighter rail it sits in. */
 .primary-depth {
   background-image: linear-gradient(
     180deg,
-    var(--primary),
-    color-mix(in oklch, var(--primary), black 16%)
+    color-mix(in oklch, var(--primary), black 8%),
+    color-mix(in oklch, var(--primary), black 30%)
   );
 }
 
 .primary-depth:hover {
   background-image: linear-gradient(
     180deg,
-    color-mix(in oklch, var(--primary), white 8%),
-    color-mix(in oklch, var(--primary), black 10%)
+    color-mix(in oklch, var(--primary), black 2%),
+    color-mix(in oklch, var(--primary), black 20%)
   );
 }
 
@@ -338,4 +340,10 @@ body {
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* Pin the collapsed reveal while the theme toggle measures, so Firefox never
+   paints the new theme unclipped before the JS animation starts. */
+html[data-magicui-theme-vt="active"]::view-transition-new(root) {
+  clip-path: var(--magicui-theme-vt-clip-from);
 }
