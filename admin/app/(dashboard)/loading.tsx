@@ -1,115 +1,71 @@
-import { LoadingFilterTabs, LoadingHeader } from "@/components/shared/page-skeleton"
+import { LoadingHeader, LoadingFilterTabs } from "@/components/shared/page-skeleton"
 import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
 
 const listRows = [0, 1, 2, 3, 4]
 
+/** Mirrors the dashboard bento so the tiles don't shift when data lands. */
 export default function DashboardLoading() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mx-auto flex w-full max-w-[1180px] flex-col gap-8"
-    >
+    <div role="status" aria-live="polite" className="flex w-full flex-1 flex-col gap-8">
       <span className="sr-only">Loading dashboard…</span>
 
       <LoadingHeader
         title="Dashboard"
-        description="What needs a decision today, across the site."
+        description="A summary of the site, and what needs a decision today."
         action={false}
         meta={false}
       />
 
-      <section aria-label="Quick actions" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div
-            key={index}
-            className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card sm:flex-row sm:items-center sm:gap-3"
-          >
-            <Skeleton className="size-10 shrink-0 rounded-lg" />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-6 lg:grid-cols-12 lg:gap-4">
+        <div className="md:col-span-6 lg:col-span-12">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-card p-2 shadow-card sm:grid-cols-4">
+            {listRows.slice(0, 4).map((row) => (
+              <div key={row} className="flex items-center gap-2.5 px-3 py-2.5">
+                <Skeleton className="size-8 shrink-0 rounded-lg" />
+                <Skeleton className="h-4 w-24 max-w-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <section
+          aria-label="Awaiting review"
+          className="flex h-[440px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-8 lg:h-[480px]"
+        >
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-4 border-b border-border/70 px-5 py-4">
+            <Skeleton className="size-9 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
-              <Skeleton className="h-4 w-28 max-w-full" />
-              <Skeleton className="mt-2 h-3 w-20 max-w-full" />
+              <Skeleton className="h-4 w-40 max-w-full" />
+              <Skeleton className="mt-2 h-4 w-56 max-w-full" />
             </div>
+            <LoadingFilterTabs labels={["All", "Drafts", "In review"]} />
           </div>
-        ))}
-      </section>
-
-      <section aria-label="Content summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => {
-          const hero = index === 0
-
-          return (
-            <div
-              key={index}
-              className={cn(
-                "flex min-h-[154px] flex-col rounded-2xl p-4 shadow-card",
-                hero
-                  ? "bg-[linear-gradient(135deg,var(--brand-navy),var(--brand-navy-deep))]"
-                  : "bg-card",
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <Skeleton className={cn("h-4 w-24", hero && "bg-white/20")} />
-                <Skeleton className={cn("size-8 shrink-0 rounded-md", hero && "bg-white/15")} />
+          <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-hidden">
+            {listRows.map((row) => (
+              <div key={row} className="flex items-center gap-4 px-5 py-5">
+                <Skeleton className="h-5 w-2/5 max-w-64" />
+                <Skeleton className="ml-auto hidden h-6 w-20 shrink-0 rounded-full sm:block" />
+                <Skeleton className="h-6 w-16 shrink-0 rounded-full" />
               </div>
-              <div className="mt-auto pt-4">
-                <Skeleton className={cn("h-9 w-16", hero && "bg-white/20")} />
-              </div>
-              <Skeleton className={cn("mt-2 h-4 w-32 max-w-full", hero && "bg-white/15")} />
-            </div>
-          )
-        })}
-      </section>
-
-      <section
-        aria-labelledby="review-heading"
-        className="overflow-hidden rounded-2xl bg-card shadow-card"
-      >
-        <div className="flex flex-col gap-5 border-b px-6 py-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2
-              id="review-heading"
-              className="text-lg font-semibold tracking-[-0.01em] text-primary"
-            >
-              Awaiting review
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Drafts and submitted items with no decision yet.
-            </p>
+            ))}
           </div>
-          <LoadingFilterTabs labels={["All", "Drafts", "In review"]} />
-        </div>
-        <div className="divide-y">
-          {listRows.map((row) => (
-            <div key={row} className="flex items-center gap-4 px-6 py-5">
-              <Skeleton className="h-5 w-2/5 max-w-64" />
-              <Skeleton className="ml-auto hidden h-5 w-24 sm:block" />
-              <Skeleton className="h-6 w-20 shrink-0 rounded-full" />
-            </div>
-          ))}
-        </div>
-      </section>
+        </section>
 
-      <div className="grid gap-10 md:grid-cols-2 lg:gap-12">
-        <section aria-labelledby="approvals-heading">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2
-                id="approvals-heading"
-                className="text-lg font-semibold tracking-[-0.01em] text-primary"
-              >
-                Approvals expiring
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Proof hides when an approval lapses.
-              </p>
+        <section
+          aria-label="Approvals expiring"
+          className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-4"
+        >
+          <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
+            <Skeleton className="size-9 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-4 w-40 max-w-full" />
+              <Skeleton className="mt-2 h-4 w-52 max-w-full" />
             </div>
-            <Skeleton className="h-7 w-10 rounded-full" />
+            <Skeleton className="h-7 w-10 shrink-0 rounded-full" />
           </div>
-          <div className="mt-5 divide-y divide-border/70 border-t">
+          <div className="divide-y divide-border/70 p-2">
             {listRows.slice(0, 3).map((row) => (
-              <div key={row} className="flex items-start justify-between gap-4 py-4">
+              <div key={row} className="flex items-start justify-between gap-3 px-3 py-3">
                 <div className="min-w-0 flex-1">
                   <Skeleton className="h-4 w-40 max-w-full" />
                   <Skeleton className="mt-2 h-4 w-32 max-w-full" />
@@ -120,20 +76,85 @@ export default function DashboardLoading() {
           </div>
         </section>
 
-        <section aria-labelledby="activity-heading">
-          <div>
-            <h2
-              id="activity-heading"
-              className="text-lg font-semibold tracking-[-0.01em] text-primary"
-            >
-              Recently changed
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">Latest edits across all sections.</p>
+        {listRows.slice(0, 4).map((row) => (
+          <div
+            key={row}
+            className="flex min-h-[150px] flex-col justify-center gap-3 rounded-2xl bg-card p-5 shadow-card md:col-span-3 lg:col-span-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <Skeleton className="h-4 w-24 max-w-full" />
+              <Skeleton className="size-8 shrink-0 rounded-lg" />
+            </div>
+            <div>
+              <Skeleton className="h-10 w-20" />
+              <Skeleton className="mt-2 h-4 w-32 max-w-full" />
+            </div>
           </div>
-          <div className="mt-5 divide-y divide-border/70 border-t">
-            {listRows.slice(0, 3).map((row) => (
-              <div key={row} className="flex items-baseline justify-between gap-4 py-4">
-                <Skeleton className="h-4 w-2/3 max-w-full" />
+        ))}
+
+        {[0, 1].map((panel) => (
+          <section
+            key={panel}
+            aria-label={panel === 0 ? "Content pipeline" : "Content by section"}
+            className="flex min-h-[220px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-6"
+          >
+            <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
+              <Skeleton className="size-9 shrink-0 rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-4 w-36 max-w-full" />
+                <Skeleton className="mt-2 h-4 w-48 max-w-full" />
+              </div>
+            </div>
+            <div className="grid flex-1 grid-cols-2 gap-2 p-4">
+              {listRows.slice(0, 4).map((row) => (
+                <Skeleton key={row} className="h-16 rounded-xl" />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {[0, 1, 2].map((panel) => (
+          <section
+            key={panel}
+            aria-label="Summary"
+            className="flex min-h-[200px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-4"
+          >
+            <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
+              <Skeleton className="size-9 shrink-0 rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-4 w-28 max-w-full" />
+                <Skeleton className="mt-2 h-4 w-40 max-w-full" />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 p-4">
+              {[0, 1, 2].map((cell) => (
+                <Skeleton key={cell} className="h-16 rounded-xl" />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        <section
+          aria-label="Recently changed"
+          className="flex min-h-[150px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-12"
+        >
+          <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
+            <Skeleton className="size-9 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-4 w-36 max-w-full" />
+              <Skeleton className="mt-2 h-4 w-48 max-w-full" />
+            </div>
+          </div>
+          <div className="border-b border-border/70 bg-muted/30 px-5 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          </div>
+          <div className="divide-y divide-border/70">
+            {listRows.slice(0, 4).map((row) => (
+              <div key={row} className="flex items-center justify-between gap-4 px-5 py-4">
+                <Skeleton className="h-4 w-1/2 max-w-full" />
                 <Skeleton className="h-4 w-16 shrink-0" />
               </div>
             ))}

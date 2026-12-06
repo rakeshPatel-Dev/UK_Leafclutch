@@ -1,316 +1,254 @@
-import { ReviewTable } from "@/features/dashboard/review-table"
-import {
-  ArrowUpRight,
-  CalendarClock,
-  CheckCircle2,
-  ClipboardCheck,
-  ClipboardList,
-  History,
-  Images,
-  Mail,
-  ShieldCheck,
-  type LucideIcon,
-} from "lucide-react"
+import { CalendarClock, ClipboardList, History, PenLine } from "lucide-react"
 import Link from "next/link"
-import { CountUp } from "@/components/shared/count-up"
+
+import liveContentImage from "@/components/icons/dashboard_live_content.webp"
+import mediaImage from "@/components/icons/dashboard_media.webp"
+import enquiriesImage from "@/components/icons/dashboard_new_enquiries.webp"
+import publishedImage from "@/components/icons/dashboard_published.webp"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ActivitySummary } from "@/features/dashboard/activity-summary"
+import { BentoTile, MetricTile } from "@/features/dashboard/bento-tile"
+import { ContentPipeline } from "@/features/dashboard/content-pipeline"
+import { EnquirySummary } from "@/features/dashboard/enquiry-summary"
+import { ReviewQueue } from "@/features/dashboard/review-queue"
+import { SectionSummary } from "@/features/dashboard/section-summary"
+import { StaffSummary } from "@/features/dashboard/staff-summary"
+import { loadDashboard } from "@/lib/api/dashboard"
 import { requireSessionUser } from "@/lib/auth/server"
-import { loadDashboard, type DashboardStat } from "@/lib/api/dashboard"
-import type { Tone } from "@/lib/tone"
-import { toneChip, toneText } from "@/lib/tone"
 import { cn } from "@/lib/utils"
-
-const STAT_STYLES = {
-  review: { icon: ClipboardList, tone: "warning" },
-  enquiries: { icon: Mail, tone: "info" },
-  approvals: { icon: CalendarClock, tone: "danger" },
-  published: { icon: CheckCircle2, tone: "success" },
-} satisfies Record<DashboardStat["id"], { icon: LucideIcon; tone: Tone }>
 
 export const instant = false
 
 export default async function DashboardPage() {
-  const [user, { stats, awaitingReview, approvalsExpiring, recentActivity }] = await Promise.all([
-    requireSessionUser(),
-    loadDashboard(),
-  ])
+  const user = await requireSessionUser()
+  const isAdmin = user.role === "admin"
+  const data = await loadDashboard({ isAdmin })
 
-  const quickActions: {
-    label: string
-    note: string
-    href: string
-    icon: LucideIcon
-    tone: Tone
-  }[] = [
-    {
-      label: "Review queue",
-      note: "Drafts to decide",
-      href: "#review-heading",
-      icon: ClipboardList,
-      tone: "warning",
-    },
-    {
-      label: "Triage enquiries",
-      note: "Read and reply",
-      href: "/enquiries",
-      icon: Mail,
-      tone: "info",
-    },
-    ...(user.role === "admin"
-      ? [
-          {
-            label: "Client approvals",
-            note: "Publish proof",
-            href: "/approvals",
-            icon: ShieldCheck,
-            tone: "success" as Tone,
-          },
-        ]
-      : []),
-    {
-      label: "Media library",
-      note: "Images and files",
-      href: "/media",
-      icon: Images,
-      tone: "neutral",
-    },
-  ]
+  const { pipeline } = data.review
+  const live = pipeline.published + pipeline.unpublished_changes
+
+  const newEnquiryNote =
+    data.enquiries?.oldestUnansweredDays == null
+      ? "Nothing waiting"
+      : `Oldest ${data.enquiries.oldestUnansweredDays} ${data.enquiries.oldestUnansweredDays === 1 ? "day" : "days"}`
 
   return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8">
-      <PageHeader title="Dashboard" description="What needs a decision today, across the site." />
+    <div className="flex w-full flex-1 flex-col gap-8">
+      <PageHeader
+        title="Dashboard"
+        description="A summary of the site, and what needs a decision today."
+      />
 
-      <section
-        aria-label="Quick actions"
-        className="reveal-stagger grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        {quickActions.map((action) => {
-          const Icon = action.icon
+      <div className="reveal-stagger grid grid-cols-1 gap-3 md:grid-cols-6 lg:grid-cols-12 lg:gap-4">
+        <ReviewQueue items={data.review.items} />
 
-          return (
-            <Link
-              key={action.href}
-              href={action.href}
-              className="group flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:flex-row sm:items-center sm:gap-3"
-            >
-              <span
-                className={cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-lg",
-                  toneChip[action.tone],
-                )}
-              >
-                <Icon aria-hidden="true" className="size-4.5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{action.label}</span>
-                <span className="block truncate text-sm text-muted-foreground">{action.note}</span>
-              </span>
-              <ArrowUpRight
-                aria-hidden="true"
-                className="hidden size-4 shrink-0 text-muted-foreground transition-colors duration-200 group-hover:text-foreground sm:block"
-              />
-            </Link>
-          )
-        })}
-      </section>
-
-      <section
-        aria-label="Content summary"
-        className="reveal-stagger grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        {stats.map((stat, index) => {
-          const style = STAT_STYLES[stat.id]
-          const Icon = style.icon
-          const hero = index === 0
-
-          const href =
-            stat.id === "review"
-              ? "#review-heading"
-              : stat.id === "enquiries"
-                ? "/enquiries"
-                : stat.id === "approvals"
-                  ? "/approvals"
-                  : "/audit"
-
-          return (
-            <Link
-              key={stat.id}
-              href={href}
-              className={cn(
-                "group relative flex min-h-[154px] flex-col overflow-hidden rounded-2xl p-4 shadow-card transition-shadow duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                hero
-                  ? "bg-[linear-gradient(135deg,var(--brand-navy),var(--brand-navy-deep))] text-white"
-                  : "bg-card",
-              )}
-            >
-              {hero ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_80%_at_100%_100%,rgba(2,229,2,0.22),transparent_60%)]"
-                />
-              ) : null}
-              <div className="relative flex items-start justify-between gap-3">
-                <p className={cn("text-sm", hero ? "text-white/75" : "text-muted-foreground")}>
-                  {stat.label}
-                </p>
-                <span
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-md",
-                    hero ? "bg-white/15 text-white" : toneChip[style.tone],
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-4" />
-                </span>
-              </div>
-              <p
-                className={cn(
-                  "relative mt-auto pt-4 text-[38px] leading-none font-semibold tracking-[-0.04em] tabular-nums",
-                  hero ? "text-white" : toneText[style.tone],
-                )}
-              >
-                <CountUp value={stat.value} />
-              </p>
-              <p
-                className={cn(
-                  "relative mt-2 text-sm",
-                  hero ? "text-white/70" : "text-muted-foreground",
-                )}
-              >
-                {stat.note}
-              </p>
-            </Link>
-          )
-        })}
-      </section>
-
-      <ReviewTable items={awaitingReview} />
-
-      <div className="grid gap-10 md:grid-cols-2 lg:gap-12">
-        <section aria-labelledby="approvals-heading">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <span
-                className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                  toneChip.warning,
-                )}
-              >
-                <CalendarClock aria-hidden="true" className="size-4.5" />
-              </span>
-              <div>
-                <h2
-                  id="approvals-heading"
-                  className="text-lg font-semibold tracking-[-0.01em] text-primary"
-                >
-                  Approvals expiring
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Proof hides when an approval lapses.
-                </p>
-              </div>
-            </div>
+        <BentoTile
+          label={`Approvals expiring: ${data.approvals.expiring.length}`}
+          icon={CalendarClock}
+          tone="warning"
+          title="Approvals expiring"
+          description={
+            data.approvals.active === 0
+              ? "No active approvals."
+              : data.approvals.nextExpiry
+                ? `${data.approvals.active} active · next lapses ${data.approvals.nextExpiry}.`
+                : `${data.approvals.active} active · none expiring soon.`
+          }
+          className="md:col-span-6 lg:col-span-4"
+          bodyClassName={cn(
+            "min-h-0 flex-1 overflow-y-auto p-2",
+            data.approvals.expiring.length === 0 && "flex items-center justify-center",
+          )}
+          action={
             <span className="rounded-full bg-warning/10 px-3 py-1 text-sm font-medium text-warning tabular-nums">
-              {approvalsExpiring.length}
+              {data.approvals.expiring.length}
             </span>
-          </div>
-
-          {approvalsExpiring.length === 0 ? (
+          }
+        >
+          {data.approvals.expiring.length === 0 ? (
             <EmptyState
               compact
               icon={CalendarClock}
               tone="warning"
               title="Nothing expiring"
               description="Approvals you record will appear here before they lapse."
-              className="mt-5"
+              className="m-2"
             />
           ) : (
-            <ul className="mt-5 divide-y divide-border/70 border-t">
-              {approvalsExpiring.map((approval) => (
-                <li key={approval.id} className="flex items-start justify-between gap-4 py-4">
-                  <div className="min-w-0">
-                    <Link
-                      href={approval.href}
-                      className="block truncate text-[15px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      {approval.recordTitle}
-                    </Link>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {approval.recordKind} · expires {approval.expires}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
+            <ul className="divide-y divide-border/50">
+              {data.approvals.expiring.map((approval) => (
+                <li key={approval.id}>
+                  <Link
+                    href={approval.href}
+                    className="flex items-start justify-between gap-3 rounded-xl px-3 py-3 transition-colors duration-200 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[15px] font-medium">
+                        {approval.recordTitle}
+                      </span>
+                      <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                        {approval.recordKind} · expires {approval.expires}
+                      </span>
+                    </span>
                     <span
                       className={cn(
-                        "rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap tabular-nums",
+                        "shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium whitespace-nowrap tabular-nums",
                         approval.daysLeft <= 7
                           ? "bg-destructive/10 text-destructive"
                           : "bg-warning/10 text-warning",
                       )}
                     >
-                      {approval.daysLeft} days
+                      {approval.daysLeft} {approval.daysLeft === 1 ? "day" : "days"}
                     </span>
-                    <Link
-                      href={approval.href}
-                      className="hidden items-center gap-1.5 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 sm:inline-flex"
-                    >
-                      <ClipboardCheck aria-hidden="true" className="size-4" />
-                      Review
-                    </Link>
-                  </div>
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </BentoTile>
 
-        <section aria-labelledby="activity-heading">
-          <div className="flex items-start gap-3">
-            <span
-              className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                toneChip.info,
-              )}
-            >
-              <History aria-hidden="true" className="size-4.5" />
-            </span>
-            <div>
-              <h2
-                id="activity-heading"
-                className="text-lg font-semibold tracking-[-0.01em] text-primary"
+        {isAdmin && data.enquiries ? (
+          <MetricTile
+            href="/enquiries"
+            image={enquiriesImage}
+            tone="info"
+            label="New enquiries"
+            value={data.enquiries.new}
+            note={newEnquiryNote}
+            variant="dark"
+            className="md:col-span-3 lg:col-span-3"
+          />
+        ) : (
+          <MetricTile
+            href="/sections"
+            icon={ClipboardList}
+            tone="warning"
+            label="In review"
+            value={pipeline.in_review}
+            note="Waiting on a decision"
+            className="md:col-span-3 lg:col-span-3"
+          />
+        )}
+
+        {isAdmin && data.activity ? (
+          <MetricTile
+            href="/audit"
+            image={publishedImage}
+            tone="success"
+            label="Published, 30 days"
+            value={data.activity.publishes}
+            note="Content publishes"
+            variant="green"
+            className="md:col-span-3 lg:col-span-3"
+          />
+        ) : (
+          <MetricTile
+            href="/sections"
+            icon={PenLine}
+            tone="info"
+            label="Unpublished changes"
+            value={pipeline.unpublished_changes}
+            note="Edits not live yet"
+            className="md:col-span-3 lg:col-span-3"
+          />
+        )}
+
+        <MetricTile
+          href="/sections"
+          image={liveContentImage}
+          tone="neutral"
+          label="Live content"
+          value={live}
+          note={`${pipeline.total} records in total`}
+          className="md:col-span-3 lg:col-span-3"
+        />
+
+        <MetricTile
+          href="/media"
+          image={mediaImage}
+          tone="violet"
+          label="Media"
+          value={data.media.total}
+          note={`${data.media.private} private`}
+          variant="dark"
+          className="md:col-span-3 lg:col-span-3"
+        />
+
+        <ContentPipeline pipeline={pipeline} />
+        <SectionSummary sections={data.review.bySection} />
+
+        {isAdmin && data.enquiries ? <EnquirySummary enquiries={data.enquiries} /> : null}
+        {isAdmin && data.activity ? <ActivitySummary activity={data.activity} /> : null}
+        {isAdmin && data.staff ? <StaffSummary staff={data.staff} /> : null}
+
+        {isAdmin ? (
+          <BentoTile
+            label="Recently changed"
+            icon={History}
+            tone="info"
+            title="Recently changed"
+            description="Latest edits across all sections."
+            className="md:col-span-6 lg:col-span-12"
+            bodyClassName="min-h-0"
+            action={
+              <Link
+                href="/audit"
+                className="rounded-full text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
               >
-                Recently changed
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Latest edits across all sections.
-              </p>
-            </div>
-          </div>
-
-          {recentActivity.length === 0 ? (
-            <EmptyState
-              compact
-              icon={History}
-              tone="info"
-              title="No changes yet"
-              description="Edits across the site will show up here."
-              className="mt-5"
-            />
-          ) : (
-            <ul className="mt-5 divide-y divide-border/70 border-t">
-              {recentActivity.map((entry) => (
-                <li key={entry.id} className="flex items-baseline justify-between gap-4 py-4">
-                  <p className="min-w-0 text-[15px]">
-                    <span className="text-muted-foreground">{entry.actor}</span> {entry.summary}
-                  </p>
-                  <span className="shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">
-                    {entry.time}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                Audit log
+              </Link>
+            }
+          >
+            {data.recentActivity.length === 0 ? (
+              <EmptyState
+                compact
+                icon={History}
+                tone="info"
+                title="No changes yet"
+                description="Edits across the site will show up here."
+                className="m-4"
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-5">Change</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">Area</TableHead>
+                    <TableHead className="hidden @xl:table-cell">By</TableHead>
+                    <TableHead className="pr-5 text-right">When</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.recentActivity.map((entry) => (
+                    <TableRow key={entry.id}>
+                      <TableCell className="pl-5 text-pretty whitespace-normal">
+                        {entry.summary}
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground capitalize @2xl:table-cell">
+                        {entry.area}
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground @xl:table-cell">
+                        {entry.actor}
+                      </TableCell>
+                      <TableCell className="pr-5 text-right text-muted-foreground tabular-nums">
+                        {entry.time}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </BentoTile>
+        ) : null}
       </div>
     </div>
   )

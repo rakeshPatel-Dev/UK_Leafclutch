@@ -3,14 +3,16 @@ import "server-only"
 import { connection } from "next/server"
 
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
-import { contentState } from "@/lib/content-state"
+import { contentState, type ContentState } from "@/lib/content-state"
 import { asFormValues, asString } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
-import type { ContentStatus } from "./types"
+import type { ContentStatus, EnquiryDetail } from "./types"
 import { loadApprovalTargets, listApprovals, type ApprovalTarget } from "./approvals"
 import { listAudit } from "./audit"
 import { contentValues, listContent, readContent } from "./content"
 import { listEnquiries } from "./enquiries"
+import { listMedia } from "./media"
+import { listInvites, listUsers } from "./users"
 import type { Collection } from "./types"
 
 export type ReviewItem = {
@@ -37,19 +39,79 @@ export type ActivityEntry = {
   summary: string
   actor: string
   time: string
+  /** The record family the change touched, e.g. "service" or "user". */
+  area: string
 }
 
-export type DashboardStat = {
-  id: "review" | "enquiries" | "approvals" | "published"
+/** Derived content states across every reviewed collection. */
+export type PipelineCounts = Record<ContentState, number> & { total: number }
+
+export type SectionCount = {
+  id: string
   label: string
-  value: number
-  note: string
+  href: string
+  total: number
+  toReview: number
+}
+
+export type EnquiryOverview = {
+  new: number
+  inProgress: number
+  closed: number
+  total: number
+  oldestUnansweredDays: number | null
+}
+
+export type MediaOverview = {
+  total: number
+  private: number
+}
+
+export type PendingInvite = {
+  id: string
+  name: string
+  email: string
+  role: string
+  expires: string
+}
+
+export type StaffOverview = {
+  active: number
+  mfaEnrolled: number
+  invites: PendingInvite[]
+}
+
+export type ActivityWeek = {
+  /** Short date of the week the bucket starts, for the chart axis. */
+  label: string
+  publishes: number
+  edits: number
+}
+
+export type ActivityOverview = {
+  publishes: number
+  edits: number
+  contributors: number
+  lastChange: string | null
+  /** Six weekly buckets, oldest first, for the activity chart. */
+  weeks: ActivityWeek[]
 }
 
 export type DashboardData = {
-  stats: DashboardStat[]
-  awaitingReview: ReviewItem[]
-  approvalsExpiring: ExpiringApproval[]
+  review: {
+    items: ReviewItem[]
+    pipeline: PipelineCounts
+    bySection: SectionCount[]
+  }
+  approvals: {
+    expiring: ExpiringApproval[]
+    active: number
+    nextExpiry: string | null
+  }
+  enquiries: EnquiryOverview | null
+  media: MediaOverview
+  staff: StaffOverview | null
+  activity: ActivityOverview | null
   recentActivity: ActivityEntry[]
 }
 
@@ -61,6 +123,26 @@ const REVIEWED_COLLECTIONS: { collection: Collection; section: string }[] = [
   { collection: "faqs", section: "FAQ" },
   { collection: "legal-pages", section: "Legal page" },
   { collection: "page-sections", section: "Page section" },
+]
+
+/** The sections a staff member recognises, each linking to its index screen. */
+const SECTION_GROUPS: {
+  id: string
+  label: string
+  href: string
+  collections: Collection[]
+}[] = [
+  { id: "sections", label: "Page sections", href: "/sections", collections: ["page-sections"] },
+  {
+    id: "services",
+    label: "Services",
+    href: "/services",
+    collections: ["services", "service-categories"],
+  },
+  { id: "projects", label: "Projects", href: "/projects", collections: ["projects"] },
+  { id: "proof", label: "Proof", href: "/proof", collections: ["proof-items"] },
+  { id: "faqs", label: "FAQs", href: "/faqs", collections: ["faqs"] },
+  { id: "legal", label: "Legal", href: "/legal", collections: ["legal-pages"] },
 ]
 
 const SECTION_TITLE = new Map<string, string>(
@@ -142,21 +224,42 @@ function daysUntil(date: string): number {
   return Math.round((target - start) / 86_400_000)
 }
 
-async function loadReviewItems(): Promise<ReviewItem[]> {
+function stateOf(item: {
+  draft_state: ContentStatus
+  draft_version_id?: string | null
+  published_version_id?: string | null
+}) {
+  return {
+    draft_state: item.draft_state,
+    draft_version_id: item.draft_version_id ?? null,
+    published_version_id: item.published_version_id ?? null,
+  }
+}
+
+type CollectionBatch = {
+  collection: Collection
+  summaries: Awaited<ReturnType<typeof listContent>>
+  pending: ReviewItem[]
+}
+
+/**
+ * One pass over the reviewed collections gives the review queue, the state
+ * counts and the per-section totals, so the summary costs no extra reads.
+ */
+async function loadContentOverview(): Promise<{
+  items: ReviewItem[]
+  pipeline: PipelineCounts
+  bySection: SectionCount[]
+}> {
   const batches = await Promise.all(
-    REVIEWED_COLLECTIONS.map(async ({ collection, section }) => {
+    REVIEWED_COLLECTIONS.map(async ({ collection, section }): Promise<CollectionBatch> => {
       const summaries = await listContent(collection)
-      const pending = summaries.filter(
-        (item) =>
-          contentState({
-            draft_state: item.draft_state,
-            draft_version_id: item.draft_version_id ?? null,
-            published_version_id: item.published_version_id ?? null,
-          }) !== "published",
+      const pendingSummaries = summaries.filter(
+        (item) => contentState(stateOf(item)) !== "published",
       )
 
-      return Promise.all(
-        pending.map(async (item) => {
+      const pending = await Promise.all(
+        pendingSummaries.map(async (item) => {
           const detail = await readContent(collection, item.id)
 
           return {
@@ -167,29 +270,125 @@ async function loadReviewItems(): Promise<ReviewItem[]> {
             status: item.draft_state,
             owner: item.updated_by?.name ?? "Unknown",
             updated: timeAgo(item.updated_at),
-          }
+          } satisfies ReviewItem
         }),
       )
+
+      return { collection, summaries, pending }
     }),
   )
 
-  return batches.flat()
+  const pipeline: PipelineCounts = {
+    draft: 0,
+    in_review: 0,
+    published: 0,
+    unpublished_changes: 0,
+    total: 0,
+  }
+
+  for (const { summaries } of batches) {
+    for (const item of summaries) {
+      pipeline[contentState(stateOf(item))] += 1
+      pipeline.total += 1
+    }
+  }
+
+  const bySection = SECTION_GROUPS.map((group) => {
+    let total = 0
+    let toReview = 0
+
+    for (const batch of batches) {
+      if (!group.collections.includes(batch.collection)) continue
+      total += batch.summaries.length
+      toReview += batch.pending.length
+    }
+
+    return { id: group.id, label: group.label, href: group.href, total, toReview }
+  })
+
+  return {
+    items: batches.flatMap((batch) => batch.pending),
+    pipeline,
+    bySection,
+  }
 }
 
-/** Counts and queues the dashboard shows, from the list endpoints. */
-export async function loadDashboard(): Promise<DashboardData> {
+function oldestUnansweredDays(enquiries: EnquiryDetail[]): number | null {
+  const open = enquiries.filter((enquiry) => enquiry.status === "New")
+  if (open.length === 0) return null
+
+  const oldest = Math.min(...open.map((enquiry) => new Date(enquiry.created_at).getTime()))
+
+  return Math.max(0, Math.floor((Date.now() - oldest) / 86_400_000))
+}
+
+function activityFrom(
+  entries: Awaited<ReturnType<typeof listAudit>>,
+  since: Date,
+): ActivityOverview {
+  const inWindow = entries.filter(
+    (entry) => new Date(entry.created_at).getTime() >= since.getTime(),
+  )
+  const contentEntries = inWindow.filter((entry) => entry.action.startsWith("content."))
+  const contributors = new Set(
+    contentEntries.map((entry) => entry.actor?.id).filter((id): id is string => Boolean(id)),
+  )
+
+  const now = Date.now()
+  const weeks: ActivityWeek[] = Array.from({ length: 6 }, (_, index) => ({
+    label: new Date(now - (5 - index) * 604_800_000).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+    }),
+    publishes: 0,
+    edits: 0,
+  }))
+
+  for (const entry of entries) {
+    const age = now - new Date(entry.created_at).getTime()
+    if (age < 0) continue
+
+    const index = weeks.length - 1 - Math.floor(age / 604_800_000)
+    if (index < 0) continue
+
+    if (entry.action === "content.publish") weeks[index].publishes += 1
+    else if (entry.action === "content.draft") weeks[index].edits += 1
+  }
+
+  return {
+    publishes: inWindow.filter((entry) => entry.action === "content.publish").length,
+    edits: inWindow.filter((entry) => entry.action === "content.draft").length,
+    contributors: contributors.size,
+    lastChange: entries[0] ? timeAgo(entries[0].created_at) : null,
+    weeks,
+  }
+}
+
+/**
+ * The dashboard summary, composed from the list endpoints.
+ *
+ * Enquiries, the audit-derived activity and staff are Admin-only on the API,
+ * so an Editor's dashboard skips them instead of failing the whole page.
+ * `admin/docs/dashboard-aggregate-endpoint.md` describes the single endpoint
+ * that should replace these reads.
+ */
+export async function loadDashboard({ isAdmin }: { isAdmin: boolean }): Promise<DashboardData> {
   await connection()
 
   const since = new Date()
   since.setDate(since.getDate() - 30)
 
-  const [awaitingReview, enquiries, approvals, recent, approvalTargets] = await Promise.all([
-    loadReviewItems(),
-    listEnquiries(),
-    listApprovals("active"),
-    listAudit(),
-    loadApprovalTargets(),
-  ])
+  const [content, enquiries, approvals, recent, approvalTargets, media, users, invites] =
+    await Promise.all([
+      loadContentOverview(),
+      isAdmin ? listEnquiries() : Promise.resolve([] as EnquiryDetail[]),
+      listApprovals("active"),
+      isAdmin ? listAudit() : Promise.resolve([]),
+      loadApprovalTargets(),
+      listMedia(),
+      isAdmin ? listUsers() : Promise.resolve([]),
+      isAdmin ? listInvites() : Promise.resolve([]),
+    ])
 
   const targetByVersion = new Map<string, ApprovalTarget>()
   for (const target of approvalTargets) {
@@ -197,8 +396,6 @@ export async function loadDashboard(): Promise<DashboardData> {
       targetByVersion.set(versionId, target)
     }
   }
-
-  const newEnquiries = enquiries.filter((enquiry) => enquiry.status === "New").length
 
   const approvalsExpiring = approvals
     .flatMap((approval) => {
@@ -220,12 +417,7 @@ export async function loadDashboard(): Promise<DashboardData> {
           id: approval.id,
           recordTitle: target?.title ?? "Approved content",
           recordKind,
-          href:
-            target?.collection === "projects"
-              ? `/projects/${target.id}`
-              : target?.collection === "proof-items"
-                ? "/proof"
-                : "/approvals",
+          href: target ? `/approvals?record=${target.id}` : "/approvals",
           expires: dateFormat.format(new Date(`${approval.expires_on}T00:00:00Z`)),
           daysLeft,
         },
@@ -233,45 +425,56 @@ export async function loadDashboard(): Promise<DashboardData> {
     })
     .sort((left, right) => left.daysLeft - right.daysLeft)
 
-  const publishedCount = recent.filter(
-    (entry) =>
-      entry.action === "content.publish" && new Date(entry.created_at).getTime() >= since.getTime(),
-  ).length
+  const enquiryOverview: EnquiryOverview | null = isAdmin
+    ? {
+        new: enquiries.filter((enquiry) => enquiry.status === "New").length,
+        inProgress: enquiries.filter((enquiry) => enquiry.status === "In progress").length,
+        closed: enquiries.filter((enquiry) => enquiry.status === "Closed").length,
+        total: enquiries.length,
+        oldestUnansweredDays: oldestUnansweredDays(enquiries),
+      }
+    : null
+
+  const mediaOverview: MediaOverview = {
+    total: media.length,
+    private: media.filter((item) => item.visibility === "private").length,
+  }
+
+  const staffOverview: StaffOverview | null = isAdmin
+    ? {
+        active: users.filter((user) => !user.disabled_at).length,
+        mfaEnrolled: users.filter((user) => !user.disabled_at && user.mfa_enrolled_at).length,
+        invites: invites.map((invite) => ({
+          id: invite.id,
+          name: invite.name,
+          email: invite.email,
+          role: invite.role,
+          expires: dateFormat.format(new Date(invite.expires_at)),
+        })),
+      }
+    : null
 
   return {
-    stats: [
-      {
-        id: "review",
-        label: "Awaiting review",
-        value: awaitingReview.length,
-        note: "Drafts and submitted items",
-      },
-      {
-        id: "enquiries",
-        label: "New enquiries",
-        value: newEnquiries,
-        note: "Not yet picked up",
-      },
-      {
-        id: "approvals",
-        label: "Approvals expiring",
-        value: approvalsExpiring.length,
-        note: "Within 14 days",
-      },
-      {
-        id: "published",
-        label: "Published, 30 days",
-        value: publishedCount,
-        note: "Content publishes",
-      },
-    ],
-    awaitingReview: awaitingReview.sort((left, right) => left.title.localeCompare(right.title)),
-    approvalsExpiring,
-    recentActivity: recent.slice(0, 4).map((entry) => ({
+    review: {
+      items: content.items.sort((left, right) => left.title.localeCompare(right.title)),
+      pipeline: content.pipeline,
+      bySection: content.bySection,
+    },
+    approvals: {
+      expiring: approvalsExpiring,
+      active: approvals.length,
+      nextExpiry: approvalsExpiring[0]?.expires ?? null,
+    },
+    enquiries: enquiryOverview,
+    media: mediaOverview,
+    staff: staffOverview,
+    activity: isAdmin ? activityFrom(recent, since) : null,
+    recentActivity: recent.slice(0, 5).map((entry) => ({
       id: entry.id,
       summary: entry.summary,
       actor: entry.actor?.name ?? "System",
       time: timeAgo(entry.created_at),
+      area: entry.entity_type.replace(/[_-]/g, " "),
     })),
   }
 }
