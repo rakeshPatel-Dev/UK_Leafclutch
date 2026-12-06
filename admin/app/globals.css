@@ -61,6 +61,7 @@
   --shadow-raised: var(--shadow-raised-value);
   --shadow-pop: var(--shadow-pop-value);
   --shadow-button: var(--shadow-button-value);
+  --shadow-field: var(--shadow-field-value);
 }
 
 body {
@@ -77,7 +78,7 @@ body {
   --brand: var(--brand-navy);
   --brand-accent: var(--brand-green);
 
-  --background: oklch(0.95 0.009 265);
+  --background: oklch(0.97 0.002 265);
   --foreground: oklch(0.22 0.015 265);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.22 0.015 265);
@@ -111,10 +112,13 @@ body {
   /* Layered depth: a tight contact shadow plus a soft ambient one, never a flat ring. */
   --shadow-card-value: 0 1px 2px rgb(2 14 63 / 0.04), 0 12px 30px -18px rgb(2 14 63 / 0.22);
   --shadow-raised-value: 0 2px 4px rgb(2 14 63 / 0.05), 0 28px 52px -28px rgb(2 14 63 / 0.35);
-  --shadow-pop-value: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(2 14 63 / 0.35);
+  --shadow-pop-value: 0 0 0 1px var(--border), 0 22px 50px -20px rgb(2 14 63 / 0.45);
   --shadow-button-value:
-    0 1px 1px rgb(2 14 63 / 0.18), 0 10px 20px -12px rgb(2 14 63 / 0.45),
-    inset 0 1px 0 rgb(255 255 255 / 0.16);
+    0 1px 1px rgb(2 14 63 / 0.2), 0 12px 24px -12px rgb(2 14 63 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  --shadow-field-value:
+    0 1px 2px rgb(2 14 63 / 0.05), 0 6px 14px -12px rgb(2 14 63 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.7);
   --sidebar: oklch(0.92 0.014 264);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.799 0.271 142.5);
@@ -156,10 +160,13 @@ body {
   --violet: oklch(0.76 0.14 300);
   --shadow-card-value: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 34px -20px rgb(0 0 0 / 0.7);
   --shadow-raised-value: 0 2px 4px rgb(0 0 0 / 0.35), 0 30px 60px -28px rgb(0 0 0 / 0.8);
-  --shadow-pop-value: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+  --shadow-pop-value: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(0 0 0 / 0.85);
   --shadow-button-value:
-    0 1px 1px rgb(0 0 0 / 0.3), 0 10px 22px -12px rgb(0 0 0 / 0.8),
-    inset 0 1px 0 rgb(255 255 255 / 0.1);
+    0 1px 1px rgb(0 0 0 / 0.35), 0 12px 26px -12px rgb(0 0 0 / 0.85),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --shadow-field-value:
+    0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -12px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.07);
   --border: oklch(1 0 0 / 14%);
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.62 0.03 265);
@@ -312,4 +319,23 @@ body {
   .reveal-stagger > * {
     animation: none;
   }
+}
+
+/* Grain over a rich surface, so gradients read as material rather than paint. */
+.surface-noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.85'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3C/filter%3E%3Crect%20width='160'%20height='160'%20filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

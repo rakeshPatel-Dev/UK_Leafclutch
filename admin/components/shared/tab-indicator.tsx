@@ -1,6 +1,7 @@
 "use client"
 
-import { motion, useReducedMotion } from "framer-motion"
+import { motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 
 /** Shared sliding highlight used by page tabs and editor subtabs. */
 export function TabIndicator({ layoutId }: { layoutId: string }) {

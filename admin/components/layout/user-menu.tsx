@@ -39,6 +39,9 @@ export function UserMenu() {
       return
     }
 
+    // Clear the busy state before leaving: the cached app shell is reused on the
+    // next sign-in, and a stuck `pending` would keep the menu item spinning.
+    setPending(false)
     router.replace("/login")
     router.refresh()
   }, [pending, track, router])

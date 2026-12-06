@@ -21,17 +21,26 @@ export function AppTopbar() {
 
   useEffect(() => {
     function focusPageSearch(event: globalThis.KeyboardEvent) {
-      if (
-        event.key.toLowerCase() !== "k" ||
-        !event.shiftKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey
-      ) {
-        return
-      }
+      const target = event.target
+      const typing =
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      if (typing) return
 
-      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+      const isShiftK =
+        event.key.toLowerCase() === "k" &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      // "/" is Firefox's native quick-find; claiming it here keeps search in-app.
+      const isSlash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey
+      if (!isShiftK && !isSlash) return
+
+      if (target instanceof Element && target.closest('[role="dialog"]')) return
 
       const search = document.querySelector<HTMLInputElement>("[data-page-search]:not([disabled])")
       if (!search) return
@@ -45,7 +54,7 @@ export function AppTopbar() {
   }, [])
 
   return (
-    <header className="sticky top-3 z-20 mx-4 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-2xl border border-border/60 bg-card/85 px-3 py-4 shadow-card backdrop-blur-xl sm:px-4 lg:mx-6">
+    <header className="sticky top-3 z-20 mx-4 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-2xl px-3 py-4 backdrop-blur-xl sm:px-4 lg:mx-6">
       <SidebarTrigger className="-ml-1 size-9 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" />
       <Separator orientation="vertical" className="" />
       <Breadcrumb>
