@@ -13,7 +13,16 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query"
+import { AnimatePresence, motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import {
   Clock,
   Download,
@@ -26,9 +35,17 @@ import {
   Undo2,
   X,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { Chip } from "@/components/shared/chip"
 import { DatePicker } from "@/components/shared/date-picker"
+import {
+  DetailHeader,
+  DetailRow,
+  DetailRows,
+  DetailSection,
+  DetailWell,
+} from "@/components/shared/detail-panel"
 import { EmptyState } from "@/components/shared/empty-state"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
@@ -42,14 +59,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetFooter } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { useActionToast } from "@/hooks/use-action-toast"
 import {
@@ -58,6 +68,8 @@ import {
   removeEnquiry,
   saveEnquiry,
 } from "@/lib/actions/enquiries"
+import { unwrapResult } from "@/lib/actions/result"
+import { queryKeys } from "@/lib/api/query-keys"
 import type { EnquiryDetail, EnquiryStatus } from "@/lib/api/types"
 import type { Tone } from "@/lib/tone"
 import { toneText } from "@/lib/tone"
@@ -84,11 +96,26 @@ function toLocalInput(iso: string | null | undefined): string {
 
 type Draft = { status: EnquiryStatus; first_replied_at: string }
 
+/** One cursor page of enquiries, matching the loader action's return shape. */
+type EnquiryPage = { items: EnquiryDetail[]; nextCursor: string | null }
+
 function toDraft(record: EnquiryDetail): Draft {
   return {
     status: record.status,
     first_replied_at: toLocalInput(record.first_replied_at),
   }
+}
+
+/** Read one enquiry from the cached pages by id. */
+function findRecord(
+  queryClient: QueryClient,
+  key: readonly unknown[],
+  id: string,
+): EnquiryDetail | undefined {
+  return queryClient
+    .getQueryData<InfiniteData<EnquiryPage, string | null>>(key)
+    ?.pages.flatMap((page) => page.items)
+    .find((record) => record.id === id)
 }
 
 function EnquiryCardBody({
@@ -118,7 +145,7 @@ function EnquiryCardBody({
         </span>
       </span>
 
-      <span className="mt-3 line-clamp-3 block text-sm text-pretty text-muted-foreground">
+      <span className="mt-3 line-clamp-2 text-sm text-pretty text-muted-foreground">
         {record.message}
       </span>
 
@@ -295,16 +322,15 @@ function EnquiryColumn({
 export function EnquiriesScreen({
   initialRecords,
   initialCursor,
+  initialRecordId = null,
 }: {
   initialRecords: EnquiryDetail[]
   initialCursor: string | null
+  initialRecordId?: string | null
 }) {
-  const [records, setRecords] = useState<EnquiryDetail[]>(initialRecords)
-  const [cursor, setCursor] = useState<string | null>(initialCursor)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const { trackResult } = useActionToast()
+  const [activeId, setActiveId] = useState<string | null>(initialRecordId)
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(initialRecords.map((record) => [record.id, toDraft(record)])),
   )
@@ -314,115 +340,109 @@ export function EnquiriesScreen({
   const [query, setQuery] = useState("")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
+  const [filters, setFilters] = useState<{ q: string; from: string; to: string }>({
+    q: "",
+    from: "",
+    to: "",
+  })
   const [noteDraft, setNoteDraft] = useState("")
-  const [pending, setPending] = useState(false)
-  const { trackResult } = useActionToast()
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const moveInFlight = useRef(false)
   const searchTimer = useRef<number | null>(null)
-  const requestId = useRef(0)
   const reduceMotion = useReducedMotion() ?? false
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor),
   )
 
+  const queryKey = useMemo(() => queryKeys.enquiries.list(filters), [filters])
+  const filterless = !filters.q && !filters.from && !filters.to
+
+  const { data, error, isFetchingNextPage, isPlaceholderData, hasNextPage, fetchNextPage } =
+    useInfiniteQuery({
+      queryKey,
+      queryFn: async ({ pageParam }) =>
+        unwrapResult(
+          await loadEnquiryPage({
+            q: filters.q.trim() || undefined,
+            from: filters.from || undefined,
+            to: filters.to || undefined,
+            cursor: pageParam,
+          }),
+        ),
+      initialPageParam: null as string | null,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      initialData: filterless
+        ? { pages: [{ items: initialRecords, nextCursor: initialCursor }], pageParams: [null] }
+        : undefined,
+      placeholderData: keepPreviousData,
+      // Refresh when the user returns to the tab. A polling interval is avoided:
+      // an infinite-query refetch re-fetches every loaded page, and a first-page
+      // only refresh would drop the older loaded pages.
+      refetchOnWindowFocus: true,
+    })
+
+  const records = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data])
+  // Dim only while a filter change shows the previous page's placeholder, never
+  // for a background refresh (window focus).
+  const refreshing = isPlaceholderData
+  const loadingMore = isFetchingNextPage
+  const loadError = error ? error.message : null
+
+  /** Patch the cached pages in place; every mutation writes here instead of local state. */
+  const setRecords = useCallback(
+    (updater: (records: EnquiryDetail[]) => EnquiryDetail[]) => {
+      queryClient.setQueryData<InfiniteData<EnquiryPage, string | null>>(queryKey, (old) => {
+        if (!old) return old
+
+        const byId = new Map(
+          updater(old.pages.flatMap((page) => page.items)).map((record) => [record.id, record]),
+        )
+
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            items: page.items
+              .map((item) => byId.get(item.id))
+              .filter((item): item is EnquiryDetail => item !== undefined),
+          })),
+        }
+      })
+    },
+    [queryClient, queryKey],
+  )
+
   const active = records.find((record) => record.id === activeId)
-  const draft = active ? drafts[active.id] : undefined
+  const draft = active ? (drafts[active.id] ?? toDraft(active)) : undefined
+  const savedDraft = active ? (saved[active.id] ?? toDraft(active)) : undefined
   const [repliedDate = "", repliedTime = ""] = (draft?.first_replied_at ?? "")
     .slice(0, 16)
     .split("T")
   const dirty =
     Boolean(active) &&
-    (draft?.status !== saved[active?.id ?? ""]?.status ||
-      draft?.first_replied_at !== saved[active?.id ?? ""]?.first_replied_at)
+    (draft?.status !== savedDraft?.status ||
+      draft?.first_replied_at !== savedDraft?.first_replied_at)
   const dragging = records.find((record) => record.id === draggingId)
   const filtersActive = query.trim().length > 0 || fromDate.length > 0 || toDate.length > 0
-
-  /** Replace the board with the first page for the current filters. */
-  async function reload(next: { q: string; from: string; to: string }) {
-    const id = ++requestId.current
-    setRefreshing(true)
-    setLoadError(null)
-
-    const result = await loadEnquiryPage({
-      q: next.q.trim() || undefined,
-      from: next.from || undefined,
-      to: next.to || undefined,
-      cursor: null,
-    })
-
-    if (id !== requestId.current) return
-
-    setRefreshing(false)
-
-    if (!result.ok) {
-      setLoadError(result.message)
-      return
-    }
-
-    const items = result.data.items
-    setRecords(items)
-    setCursor(result.data.nextCursor)
-    setDrafts(Object.fromEntries(items.map((record) => [record.id, toDraft(record)])))
-    setSaved(Object.fromEntries(items.map((record) => [record.id, toDraft(record)])))
-    setActiveId((current) =>
-      current && items.some((record) => record.id === current) ? current : null,
-    )
-  }
 
   function changeQuery(value: string) {
     setQuery(value)
 
     if (searchTimer.current) window.clearTimeout(searchTimer.current)
     searchTimer.current = window.setTimeout(() => {
-      void reload({ q: value, from: fromDate, to: toDate })
+      setFilters({ q: value, from: fromDate, to: toDate })
     }, 250)
   }
 
   function changeFromDate(value: string) {
     setFromDate(value)
-    void reload({ q: query, from: value, to: toDate })
+    setFilters({ q: query, from: value, to: toDate })
   }
 
   function changeToDate(value: string) {
     setToDate(value)
-    void reload({ q: query, from: fromDate, to: value })
-  }
-
-  async function loadMore() {
-    if (!cursor || loadingMore || refreshing) return
-
-    const id = requestId.current
-    setLoadingMore(true)
-    setLoadError(null)
-
-    const result = await loadEnquiryPage({
-      q: query.trim() || undefined,
-      from: fromDate || undefined,
-      to: toDate || undefined,
-      cursor,
-    })
-
-    setLoadingMore(false)
-
-    if (id !== requestId.current) return
-
-    if (!result.ok) {
-      setLoadError(result.message)
-      return
-    }
-
-    const items = result.data.items
-    const nextDrafts = Object.fromEntries(items.map((record) => [record.id, toDraft(record)]))
-    setRecords((current) => {
-      const seen = new Set(current.map((record) => record.id))
-      return [...current, ...items.filter((record) => !seen.has(record.id))]
-    })
-    setDrafts((current) => ({ ...nextDrafts, ...current }))
-    setSaved((current) => ({ ...nextDrafts, ...current }))
-    setCursor(result.data.nextCursor)
+    setFilters({ q: query, from: fromDate, to: value })
   }
 
   function open(id: string) {
@@ -435,138 +455,176 @@ export function EnquiriesScreen({
     setQuery("")
     setFromDate("")
     setToDate("")
-    void reload({ q: "", from: "", to: "" })
+    setFilters({ q: "", from: "", to: "" })
   }
 
-  async function save() {
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      if (!active || !draft) throw new Error("Nothing to save.")
+
+      const { id, name } = active
+      const savedDraft = { ...draft }
+      const data = unwrapResult(
+        await trackResult(
+          saveEnquiry({
+            id,
+            patch: {
+              status: savedDraft.status,
+              first_replied_at: savedDraft.first_replied_at
+                ? new Date(savedDraft.first_replied_at).toISOString()
+                : null,
+            },
+            path: "/enquiries",
+          }),
+          { pending: `Saving enquiry from ${name}…`, success: `Enquiry from ${name} saved` },
+        ),
+      )
+
+      return { data, savedDraft }
+    },
+    onSuccess: ({ data, savedDraft }) => {
+      setRecords((current) => current.map((record) => (record.id === data.id ? data : record)))
+      setSaved((current) => ({ ...current, [data.id]: savedDraft }))
+    },
+  })
+
+  const noteMutation = useMutation({
+    mutationFn: async () => {
+      if (!active) throw new Error("No enquiry is open.")
+
+      const { id, name } = active
+      const note = unwrapResult(
+        await trackResult(
+          addEnquiryNoteAction({ id, body: noteDraft.trim(), path: "/enquiries" }),
+          { pending: `Adding note to ${name}…`, success: `Note added to ${name}` },
+        ),
+      )
+
+      return { id, note }
+    },
+    onSuccess: ({ id, note }) => {
+      setRecords((current) =>
+        current.map((record) =>
+          record.id === id ? { ...record, notes: [...(record.notes ?? []), note] } : record,
+        ),
+      )
+      setNoteDraft("")
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const name = findRecord(queryClient, queryKey, id)?.name ?? "Enquiry"
+
+      unwrapResult(
+        await trackResult(removeEnquiry({ id, path: "/enquiries" }), {
+          pending: `Deleting enquiry from ${name}…`,
+          success: `Enquiry from ${name} deleted`,
+        }),
+      )
+
+      return id
+    },
+    onMutate: async (id: string) => {
+      const key = queryKey
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<InfiniteData<EnquiryPage, string | null>>(key)
+      setRecords((current) => current.filter((record) => record.id !== id))
+
+      return { key, previous }
+    },
+    onError: (_error, _id, context) => {
+      if (context?.previous) queryClient.setQueryData(context.key, context.previous)
+    },
+  })
+
+  const statusMutation = useMutation({
+    mutationFn: async (input: { id: string; name: string; status: EnquiryStatus }) =>
+      unwrapResult(
+        await trackResult(
+          saveEnquiry({ id: input.id, patch: { status: input.status }, path: "/enquiries" }),
+          { pending: `Moving ${input.name}…`, success: `${input.name} moved to ${input.status}` },
+        ),
+      ),
+    onMutate: async (input: { id: string; name: string; status: EnquiryStatus }) => {
+      const key = queryKey
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<InfiniteData<EnquiryPage, string | null>>(key)
+      const record = findRecord(queryClient, key, input.id)
+
+      setRecords((current) =>
+        current.map((entry) =>
+          entry.id === input.id ? { ...entry, status: input.status } : entry,
+        ),
+      )
+
+      if (record) {
+        setDrafts((current) => ({
+          ...current,
+          [input.id]: { ...(current[input.id] ?? toDraft(record)), status: input.status },
+        }))
+        setSaved((current) => ({
+          ...current,
+          [input.id]: { ...(current[input.id] ?? toDraft(record)), status: input.status },
+        }))
+      }
+
+      return { key, previous, record }
+    },
+    onError: (_error, input, context) => {
+      if (context?.previous) queryClient.setQueryData(context.key, context.previous)
+      if (context?.record) {
+        const restored = toDraft(context.record)
+        setDrafts((current) => ({ ...current, [input.id]: restored }))
+        setSaved((current) => ({ ...current, [input.id]: restored }))
+      }
+    },
+    onSuccess: (data) => {
+      setRecords((current) => current.map((record) => (record.id === data.id ? data : record)))
+    },
+  })
+
+  const pending =
+    saveMutation.isPending ||
+    noteMutation.isPending ||
+    deleteMutation.isPending ||
+    statusMutation.isPending
+
+  function save() {
     if (!active || !draft || pending) return
-
-    setPending(true)
-
-    const result = await trackResult(
-      saveEnquiry({
-        id: active.id,
-        patch: {
-          status: draft.status,
-          first_replied_at: draft.first_replied_at
-            ? new Date(draft.first_replied_at).toISOString()
-            : null,
-        },
-        path: "/enquiries",
-      }),
-      {
-        pending: `Saving enquiry from ${active.name}…`,
-        success: `Enquiry from ${active.name} saved`,
-      },
-    )
-
-    setPending(false)
-
-    if (!result.ok) return
-
-    setRecords((current) =>
-      current.map((record) => (record.id === result.data.id ? result.data : record)),
-    )
-    setSaved((current) => ({ ...current, [active.id]: { ...draft } }))
+    saveMutation.mutate()
   }
 
   function discard() {
     if (!active) return
-    setDrafts((current) => ({ ...current, [active.id]: { ...saved[active.id] } }))
+    setDrafts((current) => ({
+      ...current,
+      [active.id]: { ...(saved[active.id] ?? toDraft(active)) },
+    }))
   }
 
-  async function remove() {
+  function remove() {
     if (!deleteTarget || pending) return
 
-    setPending(true)
-
-    const removedId = deleteTarget
-    const removedName = records.find((record) => record.id === removedId)?.name ?? "Enquiry"
-    const result = await trackResult(removeEnquiry({ id: removedId, path: "/enquiries" }), {
-      pending: `Deleting enquiry from ${removedName}…`,
-      success: `Enquiry from ${removedName} deleted`,
-    })
-
-    setPending(false)
+    const id = deleteTarget
     setDeleteTarget(null)
-
-    if (!result.ok) return
-
-    setRecords((current) => current.filter((record) => record.id !== removedId))
-    if (active?.id === removedId) setActiveId(null)
+    if (active?.id === id) setActiveId(null)
+    deleteMutation.mutate(id)
   }
 
-  async function addNote() {
+  function addNote() {
     if (!active || noteDraft.trim().length === 0 || pending) return
-
-    setPending(true)
-
-    const result = await trackResult(
-      addEnquiryNoteAction({
-        id: active.id,
-        body: noteDraft.trim(),
-        path: "/enquiries",
-      }),
-      { pending: `Adding note to ${active.name}…`, success: `Note added to ${active.name}` },
-    )
-
-    setPending(false)
-
-    if (!result.ok) return
-
-    setRecords((current) =>
-      current.map((record) =>
-        record.id === active.id
-          ? { ...record, notes: [...(record.notes ?? []), result.data] }
-          : record,
-      ),
-    )
-    setNoteDraft("")
+    noteMutation.mutate()
   }
 
-  /** Move a card between columns, rolling the status back if the API rejects it. */
-  async function changeStatus(id: string, status: EnquiryStatus) {
-    if (pending || moveInFlight.current) return
+  /** Move a card between columns; the cache is patched at once and rolled back on rejection. */
+  function changeStatus(id: string, status: EnquiryStatus) {
+    if (pending) return
 
     const record = records.find((entry) => entry.id === id)
     if (!record || record.status === status) return
 
-    moveInFlight.current = true
-    const previousStatus = record.status
-
-    setRecords((current) =>
-      current.map((entry) => (entry.id === id ? { ...entry, status } : entry)),
-    )
-    setDrafts((current) => ({ ...current, [id]: { ...current[id], status } }))
-    setSaved((current) => ({ ...current, [id]: { ...current[id], status } }))
-    setPending(true)
-
-    const result = await trackResult(saveEnquiry({ id, patch: { status }, path: "/enquiries" }), {
-      pending: `Moving ${record.name}…`,
-      success: `${record.name} moved to ${status}`,
-    })
-
-    setPending(false)
-    moveInFlight.current = false
-
-    if (!result.ok) {
-      setRecords((current) =>
-        current.map((entry) => (entry.id === id ? { ...entry, status: previousStatus } : entry)),
-      )
-      setDrafts((current) => ({
-        ...current,
-        [id]: { ...current[id], status: previousStatus },
-      }))
-      setSaved((current) => ({
-        ...current,
-        [id]: { ...current[id], status: previousStatus },
-      }))
-      return
-    }
-
-    setRecords((current) =>
-      current.map((entry) => (entry.id === result.data.id ? result.data : entry)),
-    )
+    statusMutation.mutate({ id, status, name: record.name })
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -586,7 +644,7 @@ export function EnquiriesScreen({
     const status = over.data.current?.status as EnquiryStatus | undefined
     if (!status || !STATUSES.includes(status)) return
 
-    void changeStatus(String(dragged.id), status)
+    changeStatus(String(dragged.id), status)
   }
 
   const exportParams = new URLSearchParams()
@@ -674,7 +732,9 @@ export function EnquiriesScreen({
         )
       ) : (
         <>
+          {/* A stable id keeps dnd-kit's generated aria ids equal on server and client. */}
           <DndContext
+            id="enquiry-board"
             sensors={sensors}
             collisionDetection={closestCorners}
             onDragStart={handleDragStart}
@@ -714,13 +774,13 @@ export function EnquiriesScreen({
             </DragOverlay>
           </DndContext>
 
-          {cursor ? (
+          {hasNextPage ? (
             <div className="mt-2 flex justify-center">
               <Button
                 type="button"
                 variant="outline"
                 disabled={loadingMore || refreshing}
-                onClick={loadMore}
+                onClick={() => void fetchNextPage()}
               >
                 {loadingMore ? "Loading…" : "Load more enquiries"}
               </Button>
@@ -738,125 +798,133 @@ export function EnquiriesScreen({
         <SheetContent className="overflow-hidden data-[side=right]:sm:max-w-[560px]">
           {active && draft ? (
             <>
-              <SheetHeader className="flex-row items-center gap-3">
-                <PersonAvatar name={active.name} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <SheetTitle className="truncate pr-8">{active.name}</SheetTitle>
-                  <SheetDescription>
+              <DetailHeader
+                media={<PersonAvatar name={active.name} size="lg" />}
+                title={active.name}
+                subtitle={
+                  <>
                     {[active.company, active.service_label].filter(Boolean).join(" · ")} · Received{" "}
                     {formatDateTime(active.created_at)}
-                  </SheetDescription>
-                </div>
-              </SheetHeader>
+                  </>
+                }
+                chips={
+                  <>
+                    <Chip tone={STATUS_TONES[draft.status]} dot>
+                      {draft.status}
+                    </Chip>
+                    <Chip tone={draft.first_replied_at ? "success" : "warning"} dot>
+                      {draft.first_replied_at ? "Replied" : "Not replied"}
+                    </Chip>
+                  </>
+                }
+              />
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-4">
-                <a
-                  href={`mailto:${active.email}`}
-                  className="inline-flex items-center gap-1.5 text-[15px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                >
-                  <Mail aria-hidden="true" className="size-4" />
-                  {active.email}
-                </a>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <DetailSection title="Message">
+                  <DetailWell>{active.message}</DetailWell>
+                </DetailSection>
 
-                <p className="mt-5 rounded-lg bg-muted/40 p-4 text-[15px] leading-relaxed text-pretty">
-                  {active.message}
-                </p>
+                <DetailSection title="Details">
+                  <DetailRows>
+                    <DetailRow label="Email">
+                      <a
+                        href={`mailto:${active.email}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {active.email}
+                      </a>
+                    </DetailRow>
+                    <DetailRow label="Company">{active.company || "—"}</DetailRow>
+                    <DetailRow label="Service">{active.service_label}</DetailRow>
+                    <DetailRow label="Source">{active.source_page || "—"}</DetailRow>
+                    <DetailRow label="Notice">{active.consent_notice_version_label}</DetailRow>
+                  </DetailRows>
+                </DetailSection>
 
-                <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-muted-foreground">Service</dt>
-                    <dd className="mt-0.5 font-medium">{active.service_label}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Source page</dt>
-                    <dd className="mt-0.5 font-medium">{active.source_page ?? "—"}</dd>
-                  </div>
-                </dl>
-
-                <div className="mt-5 grid gap-4 border-t pt-5 sm:grid-cols-2">
-                  <div className="grid gap-1.5 text-sm font-medium">
-                    <span id="enquiry-status-label">Status</span>
-                    <Select
-                      value={draft.status}
-                      onValueChange={(next) => {
-                        if (!next) return
-
-                        setDrafts((current) => ({
-                          ...current,
-                          [active.id]: { ...draft, status: next },
-                        }))
-                      }}
-                    >
-                      <SelectTrigger aria-labelledby="enquiry-status-label" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {STATUSES.map((status) => (
-                          <SelectItem key={status} value={status}>
-                            {status}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5 text-sm font-medium">
-                    <span id="enquiry-replied-label">First replied</span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <DatePicker
-                        aria-labelledby="enquiry-replied-label"
-                        className="min-w-0 flex-1"
-                        value={repliedDate}
-                        onChange={(date) => {
-                          setDrafts((current) => ({
-                            ...current,
-                            [active.id]: {
-                              ...draft,
-                              first_replied_at: date ? `${date}T${repliedTime || "09:00"}` : "",
-                            },
-                          }))
-                        }}
-                      />
+                <DetailSection title="Triage">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-1.5 text-sm font-medium">
+                      <span id="enquiry-status-label">Status</span>
                       <Select
-                        items={timeOptions(repliedTime)}
-                        value={repliedTime || null}
-                        disabled={!repliedDate}
+                        value={draft.status}
                         onValueChange={(next) => {
                           if (!next) return
 
                           setDrafts((current) => ({
                             ...current,
-                            [active.id]: { ...draft, first_replied_at: `${repliedDate}T${next}` },
+                            [active.id]: { ...draft, status: next },
                           }))
                         }}
                       >
-                        <SelectTrigger aria-label="First replied time" className="w-28">
-                          <SelectValue placeholder="Time" />
+                        <SelectTrigger aria-labelledby="enquiry-status-label" className="w-full">
+                          <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {timeOptions(repliedTime).map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
+                          {STATUSES.map((status) => (
+                            <SelectItem key={status} value={status}>
+                              {status}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
+                    <div className="grid gap-1.5 text-sm font-medium">
+                      <span id="enquiry-replied-label">First replied</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <DatePicker
+                          aria-labelledby="enquiry-replied-label"
+                          className="min-w-0 flex-1"
+                          value={repliedDate}
+                          onChange={(date) => {
+                            setDrafts((current) => ({
+                              ...current,
+                              [active.id]: {
+                                ...draft,
+                                first_replied_at: date ? `${date}T${repliedTime || "09:00"}` : "",
+                              },
+                            }))
+                          }}
+                        />
+                        <Select
+                          items={timeOptions(repliedTime)}
+                          value={repliedTime || null}
+                          disabled={!repliedDate}
+                          onValueChange={(next) => {
+                            if (!next) return
+
+                            setDrafts((current) => ({
+                              ...current,
+                              [active.id]: { ...draft, first_replied_at: `${repliedDate}T${next}` },
+                            }))
+                          }}
+                        >
+                          <SelectTrigger aria-label="First replied time" className="w-28">
+                            <SelectValue placeholder="Time" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {timeOptions(repliedTime).map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </DetailSection>
 
-                <section className="mt-6 border-t pt-5">
-                  <h3 className="text-[15px] font-semibold">Internal notes</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Notes are append-only and never shown to the visitor.
-                  </p>
-
+                <DetailSection
+                  title="Internal notes"
+                  description="Append-only and never shown to the visitor."
+                >
                   {(active.notes ?? []).length > 0 ? (
-                    <ol className="mt-4 flex flex-col gap-4 border-l border-border pl-4">
+                    <ol className="flex flex-col gap-4 border-l border-border pl-4">
                       {(active.notes ?? []).map((note) => (
                         <li key={note.id} className="relative">
                           <span
                             aria-hidden="true"
-                            className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-border ring-4 ring-card"
+                            className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-border ring-4 ring-popover"
                           />
                           <p className="text-[15px] text-pretty">{note.body}</p>
                           <p className="mt-1 text-sm text-muted-foreground">
@@ -866,7 +934,7 @@ export function EnquiriesScreen({
                       ))}
                     </ol>
                   ) : (
-                    <p className="mt-4 text-sm text-muted-foreground">No notes yet.</p>
+                    <p className="text-sm text-muted-foreground">No notes yet.</p>
                   )}
 
                   <div className="mt-4 grid gap-3">
@@ -889,7 +957,7 @@ export function EnquiriesScreen({
                       </Button>
                     </div>
                   </div>
-                </section>
+                </DetailSection>
               </div>
 
               <SheetFooter>
