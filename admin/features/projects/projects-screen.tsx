@@ -4,9 +4,10 @@ import { Eye, EyeOff, FolderKanban, Globe2, Pencil, Plus, SearchX, X } from "luc
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { useReducedMotion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Chip } from "@/components/shared/chip"
 import { useSession } from "@/components/providers/session-provider"
+import { useInvalidatePickerRecords } from "@/components/providers/picker-records-provider"
 import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
@@ -58,6 +59,7 @@ export function ProjectsScreen({
   const [category, setCategory] = useState("all")
   const [pending, setPending] = useState(false)
   const { trackResult } = useActionToast()
+  const invalidatePickers = useInvalidatePickerRecords()
   const [confirmUnpublish, setConfirmUnpublish] = useState<ContentRecord | null>(null)
   const [selected, setSelected] = useState<ContentRecord | null>(null)
   const reduceMotion = useReducedMotion()
@@ -116,6 +118,7 @@ export function ProjectsScreen({
 
     if (!result.ok) return
 
+    invalidatePickers()
     router.push(`/projects/${result.data.record.id}`)
   }
 

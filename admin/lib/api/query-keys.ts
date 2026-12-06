@@ -68,6 +68,9 @@ export const queryKeys = {
     lists: () => [...audit, "list"] as const,
     list: (filters: AuditListQuery = {}) => [...audit, "list", filters] as const,
   },
+  pickers: {
+    all: ["pickers"] as const,
+  },
   auth: {
     me: ["auth", "me"] as const,
   },
