@@ -26,10 +26,11 @@ export type LoadedCollection = {
   values: Record<string, FormValues>
 }
 
-export function toRecord(item: ContentItemSummary): ContentRecord {
+export function toRecord(item: ContentItemDetail): ContentRecord {
   return {
     id: item.id,
     slug: item.slug ?? "",
+    revision: item.draft?.version_number ?? item.published?.version_number ?? 0,
     draft_state: item.draft_state,
     draft_version_id: item.draft_version_id ?? null,
     published_version_id: item.published_version_id ?? null,

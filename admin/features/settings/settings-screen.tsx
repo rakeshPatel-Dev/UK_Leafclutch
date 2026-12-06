@@ -1,6 +1,7 @@
 "use client"
 
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { LayoutGroup, motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Save, Undo2 } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { TabIndicator } from "@/components/shared/tab-indicator"
@@ -72,6 +73,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
   const [full, setFull] = useState(() => cloneValues(settings.values))
   const [versionId, setVersionId] = useState(settings.record.draft_version_id)
+  const [meta, setMeta] = useState({
+    revision: settings.record.revision,
+    updatedBy: settings.record.updatedBy,
+    updatedAt: settings.record.updatedAt,
+  })
   const [values, setValues] = useState(() => splitByTab(settings.values))
   const [saved, setSaved] = useState(() => splitByTab(settings.values))
   const [pending, setPending] = useState(false)
@@ -122,6 +128,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
 
     setFull(nextFull)
     setVersionId(result.data.draft_version_id)
+    setMeta({
+      revision: result.data.revision,
+      updatedBy: result.data.updatedBy,
+      updatedAt: result.data.updatedAt,
+    })
     setSaved((current) => ({ ...current, [active]: cloneValues(values[active]) }))
   }
 
@@ -182,7 +193,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         }
         footer={
           <p className="text-sm text-muted-foreground tabular-nums">
-            Updated by {settings.record.updatedBy} · {settings.record.updatedAt}
+            Revision {meta.revision} · {meta.updatedBy} · {meta.updatedAt}
           </p>
         }
       />

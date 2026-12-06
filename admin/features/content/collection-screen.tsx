@@ -1,6 +1,7 @@
 "use client"
 
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { LayoutGroup, motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import {
@@ -28,7 +29,6 @@ import {
   ArrowUp,
   BadgeCheck,
   ChevronRight,
-  Eye,
   EyeOff,
   FilePlus2,
   Globe2,
@@ -39,7 +39,6 @@ import {
   PanelLeftClose,
   Plus,
   RefreshCw,
-  RotateCcw,
   SearchX,
   Send,
   Save,
@@ -58,6 +57,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
 import { ViewTabs } from "@/components/shared/view-tabs"
 import { useSession } from "@/components/providers/session-provider"
+import { useInvalidatePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -75,6 +75,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { VersionList } from "@/features/content/version-list"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import {
@@ -315,149 +316,6 @@ function RecordRow({
   )
 }
 
-/** The saved versions of one record, newest first. Shared by the panel and the dialog. */
-function VersionList({
-  versions,
-  loading,
-  error,
-  publishedVersionId,
-  canRestore,
-  pending,
-  onRestore,
-  onView,
-  reduceMotion,
-}: {
-  versions: ContentVersionSummary[]
-  loading: boolean
-  error: string | null
-  publishedVersionId: string | null
-  canRestore: boolean
-  pending: boolean
-  onRestore: (versionId: string) => void
-  onView: (versionId: string) => void
-  reduceMotion: boolean | null
-}) {
-  const shouldReduce = reduceMotion ?? false
-  const publishedVersionNumber =
-    versions.find((version) => version.id === publishedVersionId)?.version_number ?? null
-  const hasRestorableVersion =
-    publishedVersionNumber !== null &&
-    versions.some((version) => version.version_number < publishedVersionNumber)
-
-  if (loading) {
-    return (
-      <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-        <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-        Loading versions…
-      </p>
-    )
-  }
-
-  if (error) {
-    return <InlineAlert>{error}</InlineAlert>
-  }
-
-  if (versions.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-        <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <History aria-hidden="true" className="size-4" />
-        </span>
-        <p className="text-sm font-medium">No saved versions yet</p>
-        <p className="text-sm text-pretty text-muted-foreground">
-          Saving a draft creates the first version.
-        </p>
-      </div>
-    )
-  }
-
-  return (
-    <>
-      {canRestore && publishedVersionNumber === null ? (
-        <p className="mb-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-pretty text-muted-foreground">
-          Publish this record once before you can restore an earlier version.
-        </p>
-      ) : canRestore && !hasRestorableVersion ? (
-        <p className="mb-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-pretty text-muted-foreground">
-          Only versions older than the live version can be restored.
-        </p>
-      ) : null}
-      <ol className="relative flex flex-col">
-        <span aria-hidden="true" className="absolute top-4 bottom-4 left-[9px] w-px bg-border" />
-        <AnimatePresence initial={false}>
-          {versions.map((version) => {
-            const isLive = version.id === publishedVersionId
-            // The API only rolls back to a version older than the live one, and
-            // only once the record has been published at all.
-            const canRestoreThis =
-              canRestore &&
-              publishedVersionNumber !== null &&
-              version.version_number < publishedVersionNumber
-
-            return (
-              <motion.li
-                key={version.id}
-                layout={!shouldReduce}
-                initial={shouldReduce ? false : { opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={shouldReduce ? undefined : { opacity: 0, x: -4 }}
-                transition={{
-                  duration: shouldReduce ? 0 : 0.18,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="relative flex items-start gap-3 rounded-lg py-2.5 pr-2 pl-8 transition-colors hover:bg-muted/50"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute top-[15px] left-[4px] size-2.5 rounded-full ring-4 ring-card",
-                    isLive ? "bg-success" : "bg-muted-foreground/30",
-                  )}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold">Version {version.version_number}</p>
-                    {isLive ? (
-                      <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-                        Live
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                    {version.created_by?.name ?? "Unknown"} · {formatDateTime(version.created_at)}
-                  </p>
-                </div>
-                {canRestoreThis ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={pending}
-                    onClick={() => onRestore(version.id)}
-                  >
-                    <RotateCcw aria-hidden="true" className="size-3.5" />
-                    Restore
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`View version ${version.version_number}`}
-                  title="View snapshot"
-                  onClick={() => onView(version.id)}
-                >
-                  <Eye aria-hidden="true" className="size-4" />
-                </Button>
-              </motion.li>
-            )
-          })}
-        </AnimatePresence>
-      </ol>
-    </>
-  )
-}
-
 /**
  * Master–detail editor for a versioned collection.
  *
@@ -465,6 +323,14 @@ function VersionList({
  * owns its own records, drafts and saved copies; the header and the actions
  * follow whichever record is selected.
  */
+/** Collections whose records appear in the cross-screen pickers. */
+const PICKER_COLLECTIONS = new Set<string>([
+  "services",
+  "service-categories",
+  "projects",
+  "proof-items",
+])
+
 export function CollectionScreen({
   label,
   views,
@@ -496,6 +362,7 @@ export function CollectionScreen({
   const [busy, setBusy] = useState<Busy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { trackResult } = useActionToast()
+  const invalidatePickers = useInvalidatePickerRecords()
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -621,6 +488,7 @@ export function CollectionScreen({
 
     if (!result.ok) return null
 
+    if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
     setViewState((state) => ({
       ...state,
       [viewId]: {
@@ -757,6 +625,8 @@ export function CollectionScreen({
     setConfirmDelete(false)
 
     if (!result.ok) return
+
+    if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
 
     if (!showList) {
       router.push(view.path)
@@ -975,6 +845,8 @@ export function CollectionScreen({
     setBusy(null)
 
     if (!result.ok) return
+
+    if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
 
     const created = result.data
 
@@ -1287,7 +1159,7 @@ export function CollectionScreen({
             onClick={showList ? openHistory : () => setHistoryPanelOpen(!historyPanelVisible)}
             className="group/updated h-auto gap-1 p-0 text-sm font-normal text-muted-foreground hover:text-foreground hover:no-underline"
           >
-            Updated by {record.updatedBy} · {record.updatedAt}
+            Revision {record.revision} · {record.updatedBy} · {record.updatedAt}
             <span className="sr-only">
               . {showList || !historyPanelVisible ? "Show version history" : "Hide version history"}
             </span>
@@ -1304,7 +1176,17 @@ export function CollectionScreen({
 
       {approvalBlocked ? (
         <InlineAlert tone="warning" className="mt-4">
-          This version needs an active client approval before it can be published.
+          <span className="flex flex-wrap items-center justify-between gap-3">
+            <span>This version needs an active client approval before it can be published.</span>
+            {isAdmin ? (
+              <Link
+                href={`/approvals?record=${record.id}`}
+                className="shrink-0 rounded-full border border-warning/30 px-3 py-1 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+              >
+                Record approval
+              </Link>
+            ) : null}
+          </span>
         </InlineAlert>
       ) : null}
 
@@ -1399,7 +1281,9 @@ export function CollectionScreen({
               </LayoutGroup>
             ) : null}
 
+            {/* A stable id keeps dnd-kit's generated aria ids equal on server and client. */}
             <DndContext
+              id="collection-reorder"
               sensors={sensors}
               modifiers={dragModifiers}
               collisionDetection={closestCenter}

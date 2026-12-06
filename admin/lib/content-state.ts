@@ -20,6 +20,8 @@ export type VersionPointers = {
 export type ContentRecord = VersionPointers & {
   id: string
   slug: string
+  /** Latest saved version number, shown as the revision in editor footers. */
+  revision: number
   /** Set on proof items, where the kind is fixed on the identity. */
   kind?: string | null
   /** Client approval for the draft version, where the collection uses one. */

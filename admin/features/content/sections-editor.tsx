@@ -1,23 +1,42 @@
 "use client"
 
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion"
-import { Save, Undo2 } from "lucide-react"
+import { LayoutGroup, motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
+import { ChevronRight, Save, Undo2 } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { VersionList } from "@/features/content/version-list"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { saveContentDraft } from "@/lib/actions/content"
-import type { LoadedSection } from "@/lib/api/content"
-import { contentStateLabel, type ContentState } from "@/lib/content-state"
-import { cloneValues, isSameValues } from "@/lib/forms"
+import {
+  loadContentVersion,
+  loadContentVersions,
+  rollbackContentRecord,
+  saveContentDraft,
+} from "@/lib/actions/content"
+import type { LoadedSection, SectionMeta } from "@/lib/api/content"
+import type { ContentVersion, ContentVersionSummary } from "@/lib/api/types"
+import { contentState, contentStateLabel, type ContentState } from "@/lib/content-state"
+import { cloneValues, isSameValues, asFormValues } from "@/lib/forms"
+import { formatDateTime } from "@/lib/time"
 import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
-import type { FormValues } from "@/lib/types/forms"
+import type { FormValue, FormValues } from "@/lib/types/forms"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
+import { useSession } from "@/components/providers/session-provider"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 const SECTION_TONES: Record<ContentState, Tone> = {
   draft: "neutral",
@@ -34,14 +53,43 @@ function initialValues(
   ) as Record<SectionKey, FormValues>
 }
 
+/** A section version's wire data wraps the payload; the form wants the payload. */
+function versionValues(version: ContentVersion): FormValues {
+  return asFormValues((version.data as { payload?: FormValue }).payload)
+}
+
 export function SectionsEditor({ sections }: { sections: Record<SectionKey, LoadedSection> }) {
   const [active, setActive] = useState<SectionKey>("hero")
   const [values, setValues] = useState<Record<SectionKey, FormValues>>(() =>
     initialValues(sections),
   )
   const [saved, setSaved] = useState<Record<SectionKey, FormValues>>(() => initialValues(sections))
+  const [meta, setMeta] = useState<Record<SectionKey, SectionMeta>>(
+    () =>
+      Object.fromEntries(
+        SECTION_KEYS.map((key) => [
+          key,
+          sections[key]?.meta ?? {
+            status: "draft" as ContentState,
+            revision: 0,
+            updatedBy: "Unknown",
+            updatedAt: "",
+          },
+        ]),
+      ) as Record<SectionKey, SectionMeta>,
+  )
   const [pending, setPending] = useState(false)
   const { trackResult } = useActionToast()
+  const { role } = useSession()
+  const isAdmin = role === "admin"
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyVersions, setHistoryVersions] = useState<ContentVersionSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [snapshotVersion, setSnapshotVersion] = useState<ContentVersion | null>(null)
+  const [snapshotPrevious, setSnapshotPrevious] = useState<ContentVersion | null>(null)
+  const [snapshotLoading, setSnapshotLoading] = useState(false)
+  const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const [versions, setVersions] = useState<Record<SectionKey, string | null>>(
     () =>
       Object.fromEntries(
@@ -102,12 +150,139 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
 
     if (!result.ok) return
 
-    setVersions((current) => ({ ...current, [key]: result.data.draft_version_id }))
+    const record = result.data
+    const createdVersion = record.draft_version_id !== versions[key]
+
+    setVersions((current) => ({ ...current, [key]: record.draft_version_id }))
     setSaved((current) => ({ ...current, [key]: cloneValues(values[key]) }))
+    setMeta((current) => ({
+      ...current,
+      [key]: {
+        status: contentState(record),
+        revision: createdVersion ? current[key].revision + 1 : current[key].revision,
+        updatedBy: record.updatedBy,
+        updatedAt: record.updatedAt,
+      },
+    }))
   }
 
   function discardSection(key: SectionKey) {
     setValues((current) => ({ ...current, [key]: cloneValues(saved[key]) }))
+  }
+
+  async function openHistory() {
+    const section = sections[active]
+    if (!section) return
+
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    setHistoryError(null)
+
+    const result = await loadContentVersions({
+      collection: "page-sections",
+      id: section.record.id,
+    })
+
+    setHistoryLoading(false)
+
+    if (!result.ok) {
+      setHistoryVersions([])
+      setHistoryError(result.message)
+      return
+    }
+
+    setHistoryVersions(result.data)
+  }
+
+  async function openVersion(versionId: string) {
+    const section = sections[active]
+    if (!section) return
+
+    setHistoryOpen(false)
+    setSnapshotVersion(null)
+    setSnapshotPrevious(null)
+    setSnapshotError(null)
+    setSnapshotLoading(true)
+
+    const summary = historyVersions.find((version) => version.id === versionId)
+    const previousSummary = historyVersions
+      .filter((version) => summary && version.version_number < summary.version_number)
+      .sort((left, right) => right.version_number - left.version_number)[0]
+
+    const [result, previousResult] = await Promise.all([
+      loadContentVersion({ collection: "page-sections", id: section.record.id, versionId }),
+      previousSummary
+        ? loadContentVersion({
+            collection: "page-sections",
+            id: section.record.id,
+            versionId: previousSummary.id,
+          })
+        : Promise.resolve(null),
+    ])
+
+    setSnapshotLoading(false)
+
+    if (!result.ok) {
+      setSnapshotError(result.message)
+      return
+    }
+
+    setSnapshotVersion(result.data)
+    setSnapshotPrevious(previousResult?.ok ? previousResult.data : null)
+  }
+
+  function closeVersion() {
+    setSnapshotVersion(null)
+    setSnapshotPrevious(null)
+    setSnapshotError(null)
+    setSnapshotLoading(false)
+  }
+
+  function backFromVersion() {
+    closeVersion()
+    setHistoryOpen(true)
+  }
+
+  async function restore(versionId: string) {
+    const section = sections[active]
+    if (!section || pending) return
+
+    const key = active
+    setPending(true)
+
+    const result = await trackResult(
+      rollbackContentRecord({
+        collection: "page-sections",
+        id: section.record.id,
+        versionId,
+        path: "/sections",
+      }),
+      {
+        pending: `Restoring ${SECTION_DEFINITIONS[key].title} version…`,
+        success: `${SECTION_DEFINITIONS[key].title} version restored`,
+      },
+    )
+
+    setPending(false)
+
+    if (!result.ok) return
+
+    const { record } = result.data
+    const nextValues = asFormValues((result.data.values as { payload?: FormValue }).payload)
+
+    setVersions((current) => ({ ...current, [key]: record.draft_version_id }))
+    setValues((current) => ({ ...current, [key]: nextValues }))
+    setSaved((current) => ({ ...current, [key]: cloneValues(nextValues) }))
+    setMeta((current) => ({
+      ...current,
+      [key]: {
+        ...current[key],
+        status: contentState(record),
+        updatedBy: record.updatedBy,
+        updatedAt: record.updatedAt,
+      },
+    }))
+    setHistoryOpen(false)
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, key: SectionKey) {
@@ -135,12 +310,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   }
 
   const activeDefinition = SECTION_DEFINITIONS[active]
-  const activeMeta = sections[active]?.meta ?? {
-    status: "draft" as ContentState,
-    revision: 0,
-    updatedBy: "Unknown",
-    updatedAt: "",
-  }
+  const activeMeta = meta[active]
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
@@ -171,9 +341,22 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
           </div>
         }
         footer={
-          <p className="text-sm text-muted-foreground tabular-nums">
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            disabled={pending}
+            aria-haspopup="dialog"
+            onClick={openHistory}
+            className="group/updated h-auto gap-1 p-0 text-sm font-normal text-muted-foreground tabular-nums hover:text-foreground hover:no-underline"
+          >
             Revision {activeMeta.revision} · {activeMeta.updatedBy} · {activeMeta.updatedAt}
-          </p>
+            <span className="sr-only">. Show version history</span>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 transition-[opacity,transform] duration-200 sm:opacity-0 sm:group-hover/updated:opacity-100 sm:group-focus-visible/updated:opacity-100"
+            />
+          </Button>
         }
       />
 
@@ -257,6 +440,87 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
           </motion.div>
         </div>
       </div>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{activeDefinition.title} version history</DialogTitle>
+            <DialogDescription>
+              Every saved version, newest first. Restoring republishes that version and keeps the
+              history.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-[min(60vh,26rem)] overflow-y-auto p-1">
+            <VersionList
+              versions={historyVersions}
+              loading={historyLoading}
+              error={historyError}
+              publishedVersionId={sections[active]?.record.published_version_id ?? null}
+              canRestore={isAdmin}
+              pending={pending}
+              onRestore={restore}
+              onView={openVersion}
+              reduceMotion={reduceMotion}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setHistoryOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={snapshotLoading || snapshotVersion !== null || snapshotError !== null}
+        onOpenChange={(next) => {
+          if (!next) closeVersion()
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {snapshotVersion ? `Version ${snapshotVersion.version_number}` : "Version snapshot"}
+            </DialogTitle>
+            <DialogDescription>
+              {snapshotVersion
+                ? `${snapshotVersion.created_by?.name ?? "Unknown"} · ${formatDateTime(snapshotVersion.created_at)}. Read-only.`
+                : "Read-only snapshot of the saved version."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-[min(65vh,32rem)] overflow-y-auto rounded-2xl bg-card">
+            {snapshotLoading ? (
+              <p className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                Loading snapshot…
+              </p>
+            ) : snapshotError ? (
+              <InlineAlert className="m-4">{snapshotError}</InlineAlert>
+            ) : snapshotVersion ? (
+              <fieldset disabled className="min-w-0">
+                <FieldGroupForm
+                  groups={activeDefinition.groups}
+                  values={versionValues(snapshotVersion)}
+                  previousValues={snapshotPrevious ? versionValues(snapshotPrevious) : undefined}
+                  idPrefix={`section-version-${snapshotVersion.version_number}`}
+                  onChange={() => {}}
+                />
+              </fieldset>
+            ) : null}
+          </div>
+
+          <DialogFooter className="sm:justify-between">
+            <Button type="button" variant="ghost" onClick={backFromVersion}>
+              Back
+            </Button>
+            <Button type="button" variant="ghost" onClick={closeVersion}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

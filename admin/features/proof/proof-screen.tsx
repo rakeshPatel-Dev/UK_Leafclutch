@@ -30,6 +30,7 @@ function newRecord(kind: ProofKind): ContentRecord {
     draft_state: "draft",
     draft_version_id: null,
     published_version_id: null,
+    revision: 0,
     updatedBy: "You",
     updatedAt: "Just now",
   }
