@@ -14,9 +14,16 @@ import {
   Save,
   Undo2,
 } from "lucide-react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
+import { useEffect, useState } from "react"
 import { Chip } from "@/components/shared/chip"
+import {
+  DetailHeader,
+  DetailRow,
+  DetailRows,
+  DetailSection,
+} from "@/components/shared/detail-panel"
 import { useSession } from "@/components/providers/session-provider"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
@@ -32,14 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetFooter } from "@/components/ui/sheet"
 import {
   Table,
   TableBody,
@@ -53,6 +53,7 @@ import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useActionToast } from "@/hooks/use-action-toast"
 import {
   inviteUser,
+  loadUser,
   resendInviteAction,
   resetUserMfaAction,
   resetUserPasswordAction,
@@ -126,6 +127,26 @@ export function UsersScreen({
   function select(id: string) {
     setActiveId(id)
   }
+
+  // The list snapshot can be minutes old, and last seen / MFA state change
+  // outside this screen, so re-read the profile when the sheet opens.
+  useEffect(() => {
+    if (!activeId) return
+
+    let alive = true
+
+    void loadUser({ id: activeId }).then((result) => {
+      if (!alive || !result.ok) return
+
+      setStaff((current) =>
+        current.map((record) => (record.id === result.data.id ? result.data : record)),
+      )
+    })
+
+    return () => {
+      alive = false
+    }
+  }, [activeId])
 
   async function save() {
     if (!active || pending) return
@@ -573,47 +594,50 @@ export function UsersScreen({
         <SheetContent className="overflow-hidden data-[side=right]:sm:max-w-[560px]">
           {active ? (
             <>
-              <SheetHeader className="flex-row items-center gap-3">
-                <PersonAvatar name={active.name} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <SheetTitle className="truncate pr-8">{active.name}</SheetTitle>
-                  <SheetDescription>
-                    {active.email} · Last seen {formatDate(active.last_seen_at, "Never")}
-                  </SheetDescription>
-                </div>
-              </SheetHeader>
+              <DetailHeader
+                media={<PersonAvatar name={active.name} size="lg" />}
+                title={active.name}
+                subtitle={active.email}
+                chips={
+                  <>
+                    <Chip tone={active.disabled_at ? "danger" : "success"} dot>
+                      {active.disabled_at ? "Disabled" : "Active"}
+                    </Chip>
+                    <Chip tone={active.role === "Admin" ? "info" : "neutral"}>{active.role}</Chip>
+                    <Chip tone={active.mfa_enrolled_at ? "success" : "warning"} dot>
+                      {active.mfa_enrolled_at ? "MFA on" : "MFA off"}
+                    </Chip>
+                  </>
+                }
+              />
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-                <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <Chip
-                    className={
-                      active.mfa_enrolled_at
-                        ? "border-success/20 bg-success/10 text-success"
-                        : "border-warning/20 bg-warning/10 text-warning"
-                    }
-                  >
-                    {active.mfa_enrolled_at
-                      ? `MFA enrolled ${formatDate(active.mfa_enrolled_at)}`
-                      : "MFA not enrolled"}
-                  </Chip>
-                  <span>Added {formatDate(active.created_at)}</span>
-                </p>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <DetailSection>
+                  <FieldGroupForm
+                    groups={USER_FIELDS}
+                    values={values}
+                    embedded
+                    idPrefix={`staff-${active.id}`}
+                    onChange={(next) => setDrafts((current) => ({ ...current, [active.id]: next }))}
+                  />
+                </DetailSection>
 
-                <FieldGroupForm
-                  groups={USER_FIELDS}
-                  values={values}
-                  embedded
-                  idPrefix={`staff-${active.id}`}
-                  onChange={(next) => setDrafts((current) => ({ ...current, [active.id]: next }))}
-                />
+                <DetailSection
+                  title="Security"
+                  description="Both actions are written to the audit log. A password reset emails a recovery link; an MFA reset makes the member enrol again."
+                >
+                  <DetailRows>
+                    <DetailRow label="Authenticator">
+                      {active.mfa_enrolled_at
+                        ? `Enrolled ${formatDate(active.mfa_enrolled_at)}`
+                        : "Not enrolled"}
+                    </DetailRow>
+                    <DetailRow label="Last seen">
+                      {formatDate(active.last_seen_at, "Never")}
+                    </DetailRow>
+                    <DetailRow label="Added">{formatDate(active.created_at)}</DetailRow>
+                  </DetailRows>
 
-                <div className="mt-6 rounded-2xl bg-card p-5 shadow-card">
-                  <p className="text-[15px] font-medium">Security</p>
-                  <p className="mt-1 text-sm text-pretty text-muted-foreground">
-                    Both actions are written to the audit log. A password reset sends the staff
-                    member a recovery link; an MFA reset removes their authenticator so they enrol
-                    again.
-                  </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -635,7 +659,7 @@ export function UsersScreen({
                       Reset MFA
                     </Button>
                   </div>
-                </div>
+                </DetailSection>
               </div>
 
               <SheetFooter>

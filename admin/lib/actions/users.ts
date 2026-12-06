@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import {
   createInvite,
   patchUser,
+  readUser,
   resetUserMfa,
   resetUserPassword,
   resendInvite,
@@ -24,6 +25,15 @@ export async function saveUser(input: {
     revalidatePath(input.path)
 
     return { ok: true, data: user }
+  } catch (error) {
+    return actionFailure(error)
+  }
+}
+
+/** Fresh profile for the detail sheet: last seen, MFA state and disabled state change. */
+export async function loadUser(input: { id: string }): Promise<ActionResult<AdminUser>> {
+  try {
+    return { ok: true, data: await readUser(input.id) }
   } catch (error) {
     return actionFailure(error)
   }

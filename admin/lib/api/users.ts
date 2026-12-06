@@ -9,6 +9,10 @@ export async function listUsers(): Promise<AdminUser[]> {
   return listAllPages<AdminUser>(USERS_PATH)
 }
 
+export async function readUser(id: string): Promise<AdminUser> {
+  return authedRequest<AdminUser>(`${USERS_PATH}/${id}`)
+}
+
 export async function listInvites(): Promise<AdminInvite[]> {
   return listAllPages<AdminInvite>(`${USERS_PATH}/invites`, { status: "pending" })
 }
