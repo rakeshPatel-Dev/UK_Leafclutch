@@ -83,7 +83,6 @@ export function AppSidebar() {
                         >
                           {active ? <TabIndicator layoutId="app-sidebar-tab-pill" /> : null}
                           <item.icon
-                            fill={active ? "currentColor" : "none"}
                             strokeWidth={active ? 1.5 : 2}
                             className="relative z-10 size-4.5 transition-colors duration-200 ease-out"
                           />
