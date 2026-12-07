@@ -103,6 +103,9 @@ export function ApprovalsScreen({
   })
   const approvals = approvalsData ?? initialApprovals
 
+  const { role } = useSession()
+  const isAdmin = role === "admin"
+
   const rows: Row[] = targets.map((target) => {
     const approval = currentApproval(approvals, target.versionId)
 
@@ -124,6 +127,9 @@ export function ApprovalsScreen({
   )
   const [dialog, setDialog] = useState<{ targetId: string; approval: Approval | null } | null>(
     () => {
+      // Recording an approval is admin-only; editors deep-linking here get the queue, not the form.
+      if (!isAdmin) return null
+
       const initial = targets.find((entry) => entry.id === initialRecordId)
       if (!initial) return null
 
@@ -137,8 +143,6 @@ export function ApprovalsScreen({
   const [pending, setPending] = useState(false)
   const { trackResult } = useActionToast()
   const reduceMotion = useReducedMotion()
-  const { role } = useSession()
-  const isAdmin = role === "admin"
 
   const allEvidence = [...uploaded, ...evidence]
   const evidenceById = new Map(allEvidence.map((record) => [record.id, record]))

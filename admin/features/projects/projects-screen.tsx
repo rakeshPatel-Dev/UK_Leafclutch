@@ -288,7 +288,7 @@ export function ProjectsScreen({
                         <Chip tone="success" dot>
                           Approved
                         </Chip>
-                      ) : (
+                      ) : isAdmin ? (
                         <Link
                           href={`/approvals?record=${record.id}`}
                           className={cn(
@@ -299,6 +299,10 @@ export function ProjectsScreen({
                           <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                           Needs approval
                         </Link>
+                      ) : (
+                        <Chip tone="warning" dot>
+                          Needs approval
+                        </Chip>
                       )
                     ) : null}
                   </>
@@ -388,7 +392,7 @@ export function ProjectsScreen({
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                         Client approved
                       </span>
-                    ) : (
+                    ) : isAdmin ? (
                       <Link
                         href={`/approvals?record=${selected.id}`}
                         className={cn(
@@ -399,6 +403,10 @@ export function ProjectsScreen({
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                         Needs client approval
                       </Link>
+                    ) : (
+                      <Chip tone="warning" dot>
+                        Needs client approval
+                      </Chip>
                     )
                   ) : null}
                 </div>

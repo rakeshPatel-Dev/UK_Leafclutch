@@ -364,11 +364,13 @@ export function AuditScreen({
         <EmptyState
           icon={Search}
           tone="neutral"
-          title="No audit entries match"
+          title={entries.length === 0 ? "No audit entries yet" : "No audit entries match"}
           description={
-            hasNextPage
-              ? "No loaded entries match. Load more to search older entries."
-              : "Try another actor, action, entity or date range."
+            entries.length === 0
+              ? "Actions taken in the CMS are recorded here."
+              : hasNextPage
+                ? "No loaded entries match. Load more to search older entries."
+                : "Try another actor, action, entity or date range."
           }
           className="mt-6"
           action={

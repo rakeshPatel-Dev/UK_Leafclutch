@@ -21,6 +21,8 @@ type MfaFormProps = {
   onSubmit: (code: string) => void
   onBack?: () => void
   backLabel?: string
+  /** Label for step 1; differs when the form is reused outside sign-in. */
+  firstStepLabel?: string
 }
 
 /**
@@ -37,6 +39,7 @@ export function MfaForm({
   onSubmit,
   onBack,
   backLabel = "Use a different account",
+  firstStepLabel = "Sign in",
 }: MfaFormProps) {
   const [code, setCode] = useState<string[]>(blankCode)
   const enrolling = Boolean(qrCode)
@@ -58,7 +61,7 @@ export function MfaForm({
             <span className="flex size-5 items-center justify-center rounded-full bg-muted text-[11px] tabular-nums">
               1
             </span>
-            Sign in
+            {firstStepLabel}
           </span>
           <span aria-hidden="true" className="h-px w-6 bg-border" />
           <span aria-hidden="true" className="flex items-center gap-1.5 text-primary">
@@ -99,7 +102,7 @@ export function MfaForm({
           <div className="flex flex-col items-center gap-4 rounded-2xl border bg-muted/30 p-5 text-center">
             <Image
               src={qrCode}
-              alt="QR code for the Leafclutch admin authenticator"
+              alt="QR code for the Leafclutch staff authenticator"
               width={168}
               height={168}
               unoptimized

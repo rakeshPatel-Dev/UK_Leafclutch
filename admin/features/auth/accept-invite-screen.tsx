@@ -150,7 +150,7 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
       </h1>
       <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
         Set a password for <span className="font-medium text-foreground">{invite.email}</span>. Your
-        account is a {invite.role.toLowerCase()} account.
+        account is an {invite.role} account.
       </p>
 
       {step === "password" ? (
@@ -207,7 +207,13 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
       ) : null}
 
       {step === "mfa" ? (
-        <MfaForm email={invite.email} busy={pending} error={error} onSubmit={verify} />
+        <MfaForm
+          email={invite.email}
+          busy={pending}
+          error={error}
+          onSubmit={verify}
+          firstStepLabel="Set password"
+        />
       ) : null}
 
       {step === "enrol" && enrolment ? (
@@ -218,6 +224,7 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
           busy={pending}
           error={error}
           onSubmit={verify}
+          firstStepLabel="Set password"
         />
       ) : null}
     </CentredCard>

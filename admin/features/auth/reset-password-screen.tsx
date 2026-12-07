@@ -325,7 +325,13 @@ export function ResetPasswordScreen({
       ) : null}
 
       {step === "mfa" ? (
-        <MfaForm email={email} busy={pending} error={error} onSubmit={verify} />
+        <MfaForm
+          email={email}
+          busy={pending}
+          error={error}
+          onSubmit={verify}
+          firstStepLabel="Set password"
+        />
       ) : null}
 
       {step === "enrol" && enrolment ? (
@@ -336,6 +342,7 @@ export function ResetPasswordScreen({
           busy={pending}
           error={error}
           onSubmit={verify}
+          firstStepLabel="Set password"
         />
       ) : null}
 

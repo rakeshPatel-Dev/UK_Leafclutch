@@ -446,8 +446,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
           <DialogHeader>
             <DialogTitle>{activeDefinition.title} version history</DialogTitle>
             <DialogDescription>
-              Every saved version, newest first. Restoring republishes that version and keeps the
-              history.
+              Every saved version, newest first.
+              {isAdmin ? " Restoring republishes that version and keeps the history." : ""}
             </DialogDescription>
           </DialogHeader>
 

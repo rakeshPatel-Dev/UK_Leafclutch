@@ -613,13 +613,22 @@ export function UsersScreen({
 
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <DetailSection>
-                  <FieldGroupForm
-                    groups={USER_FIELDS}
-                    values={values}
-                    embedded
-                    idPrefix={`staff-${active.id}`}
-                    onChange={(next) => setDrafts((current) => ({ ...current, [active.id]: next }))}
-                  />
+                  {active.id === sessionId ? (
+                    <p className="text-sm text-pretty text-muted-foreground">
+                      You cannot change your own role or access. Ask another Admin to make changes
+                      to your account.
+                    </p>
+                  ) : (
+                    <FieldGroupForm
+                      groups={USER_FIELDS}
+                      values={values}
+                      embedded
+                      idPrefix={`staff-${active.id}`}
+                      onChange={(next) =>
+                        setDrafts((current) => ({ ...current, [active.id]: next }))
+                      }
+                    />
+                  )}
                 </DetailSection>
 
                 <DetailSection
@@ -662,23 +671,25 @@ export function UsersScreen({
                 </DetailSection>
               </div>
 
-              <SheetFooter>
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={!dirty || pending}
-                    onClick={discard}
-                  >
-                    <Undo2 aria-hidden="true" className="size-4" />
-                    Discard
-                  </Button>
-                  <Button type="button" disabled={!dirty || pending} onClick={save}>
-                    <Save aria-hidden="true" className="size-4" />
-                    {pending ? "Saving…" : "Save changes"}
-                  </Button>
-                </div>
-              </SheetFooter>
+              {active.id === sessionId ? null : (
+                <SheetFooter>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!dirty || pending}
+                      onClick={discard}
+                    >
+                      <Undo2 aria-hidden="true" className="size-4" />
+                      Discard
+                    </Button>
+                    <Button type="button" disabled={!dirty || pending} onClick={save}>
+                      <Save aria-hidden="true" className="size-4" />
+                      {pending ? "Saving…" : "Save changes"}
+                    </Button>
+                  </div>
+                </SheetFooter>
+              )}
             </>
           ) : null}
         </SheetContent>

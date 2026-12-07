@@ -612,22 +612,24 @@ export function MediaScreen({
 
                 return (
                   <div key={record.id} className="group/card relative">
-                    <label
-                      className={cn(
-                        "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full bg-card/90 shadow-sm ring-1 ring-border/60 transition-opacity focus-within:opacity-100 lg:focus-within:opacity-100",
-                        selected
-                          ? "opacity-100"
-                          : "opacity-100 lg:opacity-0 lg:group-hover/card:opacity-100",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
-                        onChange={() => toggleSelected(record.id)}
-                        className="size-4 accent-primary"
-                      />
-                    </label>
+                    {isAdmin ? (
+                      <label
+                        className={cn(
+                          "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full bg-card/90 shadow-sm ring-1 ring-border/60 transition-opacity focus-within:opacity-100 lg:focus-within:opacity-100",
+                          selected
+                            ? "opacity-100"
+                            : "opacity-100 lg:opacity-0 lg:group-hover/card:opacity-100",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
+                          onChange={() => toggleSelected(record.id)}
+                          className="size-4 accent-primary"
+                        />
+                      </label>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => open(record)}

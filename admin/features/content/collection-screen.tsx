@@ -1193,7 +1193,7 @@ export function CollectionScreen({
       {view.requiresLegalApproval ? (
         <InlineAlert tone="neutral" className="mt-4">
           A legal page needs a second Admin to approve the current draft before it can be published.
-          Approval creates a new version, so approve again after further edits.
+          Approval creates a new version, so it must be approved again after further edits.
         </InlineAlert>
       ) : null}
 
@@ -1431,9 +1431,11 @@ export function CollectionScreen({
               />
             </div>
 
-            <p className="mx-4 mb-4 rounded-lg bg-muted/50 px-4 py-3 text-sm text-pretty text-muted-foreground">
-              Restoring republishes that version and keeps the history.
-            </p>
+            {isAdmin ? (
+              <p className="mx-4 mb-4 rounded-lg bg-muted/50 px-4 py-3 text-sm text-pretty text-muted-foreground">
+                Restoring republishes that version and keeps the history.
+              </p>
+            ) : null}
           </aside>
         ) : null}
 
@@ -1517,8 +1519,8 @@ export function CollectionScreen({
             <DialogHeader>
               <DialogTitle>Version history</DialogTitle>
               <DialogDescription>
-                Every saved version, newest first. Restoring republishes that version and keeps the
-                history.
+                Every saved version, newest first.
+                {isAdmin ? " Restoring republishes that version and keeps the history." : ""}
               </DialogDescription>
             </DialogHeader>
 
