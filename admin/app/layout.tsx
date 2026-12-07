@@ -18,9 +18,18 @@ export const metadata: Metadata = {
   appleWebApp: { title: "Admin" },
 }
 
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;var e=document.documentElement;e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light"}catch(e){}})()`
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn("h-full", "antialiased", manrope.variable)}>
+    <html
+      lang="en"
+      className={cn("h-full", "antialiased", manrope.variable)}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col bg-background font-sans">
         <ToastProvider>
           <AppProviders>

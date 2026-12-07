@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState, type ReactNode } from "react"
+import { ThemeBoot } from "@/components/shared/theme-boot"
 import { isApiError } from "@/lib/api/errors"
 
 function makeQueryClient(): QueryClient {
@@ -29,5 +30,10 @@ function makeQueryClient(): QueryClient {
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient)
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeBoot />
+      {children}
+    </QueryClientProvider>
+  )
 }
