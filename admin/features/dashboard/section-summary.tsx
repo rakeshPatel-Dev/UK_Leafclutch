@@ -34,7 +34,7 @@ export function SectionSummary({ sections }: { sections: SectionCount[] }) {
       icon={FolderKanban}
       tone="neutral"
       title="By section"
-      description="Everything you publish, grouped."
+      description="Everything on the site, grouped."
       className="md:col-span-6 lg:col-span-5"
       bodyClassName="p-2"
     >

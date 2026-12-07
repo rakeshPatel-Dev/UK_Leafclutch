@@ -46,8 +46,8 @@ export function ReviewQueue({ items }: { items: ReviewItem[] }) {
       label={`Awaiting review: ${items.length} ${items.length === 1 ? "item" : "items"}`}
       icon={ClipboardList}
       tone="warning"
-      title="Needs a decision"
-      description="Drafts and submitted items with no decision yet."
+      title="Review queue"
+      description="Drafts and submitted items."
       className="h-[440px] md:col-span-6 lg:col-span-8 lg:h-[480px]"
       bodyClassName="min-h-0 flex-1 overflow-y-auto"
       action={

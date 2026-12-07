@@ -37,7 +37,7 @@ export function ActivitySummary({ activity }: { activity: ActivityOverview }) {
         <p className="text-2xl font-semibold tracking-[-0.03em] tabular-nums">
           {changes}
           <span className="ml-2 text-sm font-normal text-muted-foreground">
-            changes in six weeks
+            {changes === 1 ? "change" : "changes"} in six weeks
           </span>
         </p>
         <ul className="flex items-center gap-3" aria-hidden="true">
@@ -66,7 +66,8 @@ export function ActivitySummary({ activity }: { activity: ActivityOverview }) {
                 style={{ height: `${Math.max(4, (week.edits / peak) * 100)}%` }}
               />
               <span className="sr-only">
-                {week.label}: {week.publishes} publishes, {week.edits} edits
+                {week.label}: {week.publishes} {week.publishes === 1 ? "publish" : "publishes"},{" "}
+                {week.edits} {week.edits === 1 ? "edit" : "edits"}
               </span>
             </li>
           ))}

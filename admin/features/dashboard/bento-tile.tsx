@@ -144,7 +144,7 @@ export function MetricTile({
           src={image}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute -top-3 right-4 z-10 size-24 [transform:perspective(800px)_rotateX(8deg)_rotateY(-12deg)] drop-shadow-[0_16px_18px_rgb(2_14_63/0.3)] sm:size-28"
+          className="pointer-events-none absolute top-1 right-2 z-10 size-24 [transform:perspective(800px)_rotateX(8deg)_rotateY(-12deg)] drop-shadow-[0_16px_18px_rgb(2_14_63/0.3)] sm:size-28"
         />
       ) : null}
       <div className="relative z-10">

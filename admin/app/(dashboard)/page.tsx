@@ -1,10 +1,12 @@
-import { CalendarClock, ClipboardList, History, PenLine } from "lucide-react"
+import { CalendarClock, History } from "lucide-react"
 import Link from "next/link"
 
+import inReviewImage from "@/components/icons/dashboard_in_review.webp"
 import liveContentImage from "@/components/icons/dashboard_live_content.webp"
 import mediaImage from "@/components/icons/dashboard_media.webp"
 import enquiriesImage from "@/components/icons/dashboard_new_enquiries.webp"
 import publishedImage from "@/components/icons/dashboard_published.webp"
+import unpublishedImage from "@/components/icons/dashboard_unpublished.webp"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import {
@@ -44,8 +46,8 @@ export default async function DashboardPage() {
   return (
     <div className="flex w-full flex-1 flex-col gap-8">
       <PageHeader
-        title="Dashboard"
-        description="A summary of the site, and what needs a decision today."
+        title={`Welcome, ${user.name}.`}
+        description="A summary of the site, and what needs attention today."
       />
 
       <div className="reveal-stagger grid grid-cols-1 gap-3 md:grid-cols-6 lg:grid-cols-12 lg:gap-4">
@@ -80,7 +82,7 @@ export default async function DashboardPage() {
               icon={CalendarClock}
               tone="warning"
               title="Nothing expiring"
-              description="Approvals you record will appear here before they lapse."
+              description="Approvals will appear here before they lapse."
               className="m-2"
             />
           ) : (
@@ -130,7 +132,7 @@ export default async function DashboardPage() {
         ) : (
           <MetricTile
             href="/sections"
-            icon={ClipboardList}
+            image={inReviewImage}
             tone="warning"
             label="In review"
             value={pipeline.in_review}
@@ -153,7 +155,7 @@ export default async function DashboardPage() {
         ) : (
           <MetricTile
             href="/sections"
-            icon={PenLine}
+            image={unpublishedImage}
             tone="info"
             label="Unpublished changes"
             value={pipeline.unpublished_changes}
