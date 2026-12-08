@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/content"
 import type { Collection, ContentVersion, ContentVersionSummary } from "@/lib/api/types"
 import type { ContentRecord } from "@/lib/content-state"
+import { requireRole, requireSessionUser } from "@/lib/auth/server"
 import type { FormValues } from "@/lib/types/forms"
 import { actionFailure, type ActionResult } from "./result"
 
@@ -39,6 +40,8 @@ export async function saveContentDraft(input: {
   expectedVersionId: string | null
   path: string
 }): Promise<ActionResult<ContentRecord>> {
+  await requireSessionUser()
+
   try {
     await saveDraft(input.collection, input.id, input.data, input.expectedVersionId)
     const detail = await readContent(input.collection, input.id)
@@ -58,6 +61,8 @@ export async function createContentRecord(input: {
   kind?: string
   path: string
 }): Promise<ActionResult<SavedRecord>> {
+  await requireSessionUser()
+
   try {
     const detail = await createContent(input.collection, input.data, input.slug, input.kind)
 
@@ -74,6 +79,8 @@ export async function deleteContentRecord(input: {
   id: string
   path: string
 }): Promise<ActionResult<{ id: string }>> {
+  await requireRole("admin")
+
   try {
     await deleteContent(input.collection, input.id)
 
@@ -90,6 +97,8 @@ export async function reorderContentRecords(input: {
   ids: string[]
   path: string
 }): Promise<ActionResult<{ ids: string[] }>> {
+  await requireRole("admin")
+
   try {
     await reorderContent(input.collection, input.ids)
 
@@ -106,6 +115,8 @@ export async function publishContentRecord(input: {
   id: string
   path: string
 }): Promise<ActionResult<ContentRecord>> {
+  await requireRole("admin")
+
   try {
     const detail = await publishContent(input.collection, input.id)
 
@@ -122,6 +133,8 @@ export async function submitContentRecord(input: {
   id: string
   path: string
 }): Promise<ActionResult<ContentRecord>> {
+  await requireSessionUser()
+
   try {
     const detail = await submitForReview(input.collection, input.id)
 
@@ -138,6 +151,8 @@ export async function unpublishContentRecord(input: {
   id: string
   path: string
 }): Promise<ActionResult<SavedRecord>> {
+  await requireRole("admin")
+
   try {
     const detail = await unpublishContent(input.collection, input.id)
 
@@ -154,6 +169,8 @@ export async function approveLegalPageRecord(input: {
   versionId: string
   path: string
 }): Promise<ActionResult<SavedRecord>> {
+  await requireRole("admin")
+
   try {
     const detail = await approveLegalPage(input.id, input.versionId)
 
@@ -169,6 +186,8 @@ export async function loadContentVersions(input: {
   collection: Collection
   id: string
 }): Promise<ActionResult<ContentVersionSummary[]>> {
+  await requireSessionUser()
+
   try {
     return { ok: true, data: await listVersions(input.collection, input.id) }
   } catch (error) {
@@ -181,6 +200,8 @@ export async function loadContentVersion(input: {
   id: string
   versionId: string
 }): Promise<ActionResult<ContentVersion>> {
+  await requireSessionUser()
+
   try {
     return {
       ok: true,
@@ -197,6 +218,8 @@ export async function rollbackContentRecord(input: {
   versionId: string
   path: string
 }): Promise<ActionResult<SavedRecord>> {
+  await requireRole("admin")
+
   try {
     const detail = await rollbackContent(input.collection, input.id, input.versionId)
 

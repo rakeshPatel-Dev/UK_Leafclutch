@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { addEnquiryNote, deleteEnquiry, listEnquiryPage, patchEnquiry } from "@/lib/api/enquiries"
 import type { CursorPage } from "@/lib/api/server"
 import type { EnquiryDetail, EnquiryNote, EnquiryPatch } from "@/lib/api/types"
+import { requireRole } from "@/lib/auth/server"
 import { actionFailure, type ActionResult } from "./result"
 
 export async function saveEnquiry(input: {
@@ -12,6 +13,8 @@ export async function saveEnquiry(input: {
   patch: EnquiryPatch
   path: string
 }): Promise<ActionResult<EnquiryDetail>> {
+  await requireRole("admin")
+
   try {
     const enquiry = await patchEnquiry(input.id, input.patch)
 
@@ -27,6 +30,8 @@ export async function removeEnquiry(input: {
   id: string
   path: string
 }): Promise<ActionResult<{ id: string }>> {
+  await requireRole("admin")
+
   try {
     await deleteEnquiry(input.id)
 
@@ -44,6 +49,8 @@ export async function loadEnquiryPage(input: {
   to?: string
   cursor: string | null
 }): Promise<ActionResult<CursorPage<EnquiryDetail>>> {
+  await requireRole("admin")
+
   try {
     const page = await listEnquiryPage({ q: input.q, from: input.from, to: input.to }, input.cursor)
 
@@ -58,6 +65,8 @@ export async function addEnquiryNoteAction(input: {
   body: string
   path: string
 }): Promise<ActionResult<EnquiryNote>> {
+  await requireRole("admin")
+
   try {
     const note = await addEnquiryNote(input.id, input.body)
 

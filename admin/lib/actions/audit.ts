@@ -3,6 +3,7 @@
 import { listAuditPage } from "@/lib/api/audit"
 import type { CursorPage } from "@/lib/api/server"
 import type { AuditEntry } from "@/lib/api/types"
+import { requireRole } from "@/lib/auth/server"
 import { actionFailure, type ActionResult } from "./result"
 
 export async function loadAuditPage(input: {
@@ -13,6 +14,8 @@ export async function loadAuditPage(input: {
   to?: string
   cursor: string | null
 }): Promise<ActionResult<CursorPage<AuditEntry>>> {
+  await requireRole("admin")
+
   try {
     const page = await listAuditPage(
       {
