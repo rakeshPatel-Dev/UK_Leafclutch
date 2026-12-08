@@ -27,11 +27,19 @@ export function adminCookieName(): string {
 function sessionSecret(): string {
   const configured = process.env.BFF_SESSION_SECRET
 
-  if (configured && configured.length >= 32) return configured
+  // A present-but-short secret is a misconfiguration in every environment;
+  // falling back would hide it until it leaked into production.
+  if (configured !== undefined) {
+    if (configured.length < 32) {
+      throw new Error("BFF_SESSION_SECRET must be at least 32 characters.")
+    }
+
+    return configured
+  }
 
   if (process.env.NODE_ENV !== "production") return DEV_FALLBACK_SECRET
 
-  throw new Error("BFF_SESSION_SECRET must be at least 32 characters in production.")
+  throw new Error("BFF_SESSION_SECRET must be set to at least 32 characters in production.")
 }
 
 function base64url(input: string | Buffer): string {
