@@ -14,6 +14,7 @@ import {
   INVITE_TOKEN_COOKIE,
   adminCookieName,
   inviteCookieOptions,
+  isExpired,
   sessionCookieOptions,
   signSession,
   verifySession,
@@ -32,10 +33,9 @@ export async function readAdminSession(): Promise<AdminSession | null> {
   const store = await cookies()
   const session = verifySession(store.get(adminCookieName())?.value)
 
-  // Expiry is enforced by the proxy before a page renders. Avoid `Date.now()`
-  // in a server component so Cache Components can still treat the layout as
-  // request-time work rather than unstable time.
-  if (!session) return null
+  // Route handlers bypass the proxy, so the signed cookie's own expiry must be
+  // enforced here too. Reading cookies already opts this render into request time.
+  if (!session || isExpired(session)) return null
 
   return session
 }
