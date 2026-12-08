@@ -156,6 +156,8 @@ Generate a **typed API client from the OpenAPI spec** (for example with `openapi
 
 ## 6. Status (1 Dec 2026)
 
+> **Superseded (5 Dec 2026).** The list below is the original 1 Dec snapshot. Every screen now reads and writes the live API through server actions, and enquiries, media and the audit log load one cursor page at a time with `next_cursor` and a "Load more" button. `docs/PHASES.MD` holds the current status. Security hardening landed on 8 Dec (`docs/SECURITY_REVIEW.MD`, A-1…A-7).
+
 **Done**
 
 - Package set from section 3 installed: React Hook Form, Zod + `@hookform/resolvers`, TanStack Query, TanStack Table, Tiptap, Sonner, plus Vitest + Testing Library, Playwright, Prettier and `openapi-typescript`.
