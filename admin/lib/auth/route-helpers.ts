@@ -33,17 +33,43 @@ export function authError(status: number, code: string, message: string): NextRe
 /**
  * Same-origin check for the BFF's own form posts. SameSite=Lax already blocks
  * the session cookie cross-site; this also stops login CSRF on the public
- * routes. A missing Origin is allowed for same-origin navigations and tests.
+ * routes. Fails closed: a request without an `Origin` (or with the app origin
+ * unset) is treated as cross-origin.
  */
 export function sameOrigin(request: Request): boolean {
+  const configured = process.env.APP_BASE_URL
+  if (!configured) return false
+
   const origin = request.headers.get("origin")
-  if (!origin) return true
+  if (!origin) return false
 
-  const expected = process.env.APP_BASE_URL
-    ? new URL(process.env.APP_BASE_URL).origin
-    : new URL(request.url).origin
+  try {
+    return origin === new URL(configured).origin
+  } catch {
+    return false
+  }
+}
 
-  return origin === expected
+/**
+ * Best-effort client IP for rate limiting. `X-Forwarded-For` is client-settable,
+ * so prefer a platform header when configured and otherwise use the right-most
+ * entry (the one the trusted proxy appended), never the spoofable first value.
+ */
+export function clientIp(request: Request): string {
+  const header = process.env.TRUSTED_IP_HEADER
+  if (header) {
+    const value = request.headers.get(header)?.trim()
+    if (value) return value
+  }
+
+  const forwarded = request.headers.get("x-forwarded-for")
+  if (forwarded) {
+    const parts = forwarded.split(",")
+    const last = parts[parts.length - 1]?.trim()
+    if (last) return last
+  }
+
+  return "unknown"
 }
 
 /** Tell the sign-in screen whether the session needs MFA or first-time TOTP. */

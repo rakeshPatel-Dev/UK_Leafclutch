@@ -1,5 +1,7 @@
 const WINDOW_MS = 15 * 60 * 1000
 const MAX_FAILURES = 5
+// Bound the map so a flood of unique keys cannot grow it without limit.
+const MAX_ENTRIES = 10_000
 
 type Attempt = {
   count: number
@@ -8,8 +10,14 @@ type Attempt = {
 
 const attempts = new Map<string, Attempt>()
 
+function sweepExpired(now: number): void {
+  for (const [key, attempt] of attempts) {
+    if (attempt.resetAt <= now) attempts.delete(key)
+  }
+}
+
 /**
- * BFF-side failed sign-in throttle.
+ * BFF-side failed-attempt throttle.
  *
  * shortcut: process-local memory, so limits are per instance. Move to a shared
  * store (Redis or the platform's rate limiter) when the BFF runs more than one
@@ -28,6 +36,8 @@ export function isThrottled(key: string, now = Date.now()): boolean {
 }
 
 export function recordFailure(key: string, now = Date.now()): void {
+  if (attempts.size >= MAX_ENTRIES) sweepExpired(now)
+
   const attempt = attempts.get(key)
 
   if (!attempt || attempt.resetAt <= now) {

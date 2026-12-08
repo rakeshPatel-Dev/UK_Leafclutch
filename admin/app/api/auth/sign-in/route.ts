@@ -4,6 +4,7 @@ import { getSupabaseConfig } from "@/lib/auth/env"
 import {
   assuranceStep,
   authError,
+  clientIp,
   finaliseSession,
   readJson,
   sameOrigin,
@@ -33,8 +34,7 @@ export async function POST(request: Request) {
     return authError(422, "validation_error", "Enter your email address and password.")
   }
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown"
-  const throttleKey = `${email}|${ip}`
+  const throttleKey = `sign-in:${email}|${clientIp(request)}`
 
   if (isThrottled(throttleKey)) {
     const retryAfter = retryAfterSeconds(throttleKey)

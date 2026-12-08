@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server"
 import { getSupabaseConfig } from "@/lib/auth/env"
-import { authError, finaliseSession, readJson, sameOrigin } from "@/lib/auth/route-helpers"
+import {
+  authError,
+  clientIp,
+  finaliseSession,
+  readJson,
+  sameOrigin,
+} from "@/lib/auth/route-helpers"
 import { createSupabaseServerClient } from "@/lib/auth/supabase/server"
+import { clearFailures, isThrottled, recordFailure, retryAfterSeconds } from "@/lib/auth/throttle"
 
 type VerifyBody = {
   code?: string
@@ -10,6 +17,17 @@ type VerifyBody = {
 export async function POST(request: Request) {
   if (!sameOrigin(request)) {
     return authError(403, "forbidden", "This request came from another site.")
+  }
+
+  const throttleKey = `mfa:${clientIp(request)}`
+  if (isThrottled(throttleKey)) {
+    const response = authError(
+      429,
+      "rate_limited",
+      "Too many attempts. Wait a few minutes and try again.",
+    )
+    response.headers.set("Retry-After", String(retryAfterSeconds(throttleKey)))
+    return response
   }
 
   if (!getSupabaseConfig()) {
@@ -43,8 +61,11 @@ export async function POST(request: Request) {
   })
 
   if (error) {
+    recordFailure(throttleKey)
     return authError(401, "invalid_code", "That code was not accepted. Try the next one.")
   }
+
+  clearFailures(throttleKey)
 
   return finaliseSession(supabase)
 }
