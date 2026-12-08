@@ -61,7 +61,7 @@ Run from `admin/`.
 | `npx shadcn@latest add <name>` | Add a shadcn component |
 | `npx playwright install chromium` | Only if the browser is missing |
 
-The suites are scaffolded with specs for the signed session cookie, role mapping and API error copy. `tests/security/` additionally covers the BFF fixes A-1…A-7 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards). Screen and end-to-end specs are still being added; both commands exit clean when a filter matches no tests (`passWithNoTests`).
+The suites are scaffolded with specs for the signed session cookie, role mapping and API error copy. `tests/security/` additionally covers the BFF fixes A-1…A-13 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards, cookie expiry, logout, media paths, CSV headers, session secret). Screen and end-to-end specs are still being added; both commands exit clean when a filter matches no tests (`passWithNoTests`).
 
 ## Code style
 

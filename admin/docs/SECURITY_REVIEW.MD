@@ -12,8 +12,8 @@ components; verification of third-party defaults against the installed
 `npm audit`. This is a code review, not a penetration test. No staging or
 production environment was exercised.
 
-Remediation (2026-12-08): **A-1 … A-7 are fixed** in the working tree and
-covered by `tests/security/` (55 cases). A-8 … A-16, §4 and §5 remain open.
+Remediation (2026-12-08): **A-1 … A-13 are fixed** in the working tree and
+covered by `tests/security/` (86 cases). A-14 … A-16, §4 and §5 remain open.
 Each fixed finding keeps its original evidence, with a `Status` note recording
 what changed.
 
@@ -53,12 +53,12 @@ Both are fixed in the working tree, as are the five mediums. See the per-finding
 | A-5 | Medium | Reset flow puts Supabase tokens in the URL fragment and exchanges raw tokens in a POST body | Auth/token handling | Fixed |
 | A-6 | Medium | No security headers / CSP / HSTS / frame denial on the admin | Transport/headers | Fixed |
 | A-7 | Medium | Privileged server actions have no BFF-level role/`aal2` re-check | Authz (defence in depth) | Fixed |
-| A-8 | Low | `readAdminSession()` does not enforce the cookie `exp`; the proxy excludes `/api` | Session | Open |
-| A-9 | Low | Open redirect via `\` in `safeNext` (`/login?next=/\evil.com`) | Redirect | Open |
-| A-10 | Low | Logout CSRF via `GET /api/auth/session-error` | CSRF | Open |
-| A-11 | Low | Media `id` route param interpolated into an API path without validation | Input validation | Open |
-| A-12 | Low | CSV filename reflected into `Content-Disposition` without sanitising CR/LF | Header injection | Open |
-| A-13 | Low | Dev fallback session secret silently masks a short configured secret | Secrets | Open |
+| A-8 | Low | `readAdminSession()` does not enforce the cookie `exp`; the proxy excludes `/api` | Session | Fixed |
+| A-9 | Low | Open redirect via `\` in `safeNext` (`/login?next=/\evil.com`) | Redirect | Fixed |
+| A-10 | Low | Logout CSRF via `GET /api/auth/session-error` | CSRF | Fixed |
+| A-11 | Low | Media `id` route param interpolated into an API path without validation | Input validation | Fixed |
+| A-12 | Low | CSV filename reflected into `Content-Disposition` without sanitising CR/LF | Header injection | Fixed |
+| A-13 | Low | Dev fallback session secret silently masks a short configured secret | Secrets | Fixed |
 | A-14 | Low | `npm audit`: 1 critical + 1 low, both dev-only (eslint/shadcn toolchain) | Supply chain | Open |
 | A-15 | Low | No CI for the admin app (no typecheck/lint/test/audit gate) | Supply chain | Open |
 | A-16 | Low | Local `.env.local` is world-readable and holds the session and BFF secrets | Secrets | Open |
@@ -321,6 +321,10 @@ is the authority — but a second cheap check at the action boundary is worth it
 
 ### A-8 — Low — `readAdminSession()` ignores the cookie `exp`; the proxy excludes `/api`
 
+**Status: Fixed.** `readAdminSession()` now returns `null` when the signed
+cookie is expired, so route handlers that bypass the proxy matcher enforce the
+same boundary. Regression test: `tests/security/session-expiry.test.ts`.
+
 **Evidence.** `lib/auth/server.ts:31-41` returns any verifiable session without
 checking `isExpired`; only `proxy.ts:52` does. The proxy matcher excludes `api`
 (`proxy.ts:136`), so route handlers never see that check.
@@ -334,6 +338,10 @@ Supabase token lifetime, so low.
 ---
 
 ### A-9 — Low — Open redirect via backslash in `safeNext`
+
+**Status: Fixed.** `safeNext()` moved to `lib/auth/safe-next.ts` and now
+rejects backslashes as well as absolute and protocol-relative URLs. Regression
+test: `tests/security/safe-next.test.ts`.
 
 **Evidence.** `features/auth/sign-in-screen.tsx:32-34`:
 
@@ -352,6 +360,12 @@ return value?.startsWith("/") && !value.startsWith("//") ? value : "/"
 
 ### A-10 — Low — Logout CSRF via `GET /api/auth/session-error`
 
+**Status: Fixed.** The route now requires a same-origin initiator
+(`Sec-Fetch-Site: same-origin` or `none`, falling back to `Origin`/`Referer`
+against `APP_BASE_URL`) before signing out or clearing the cookie; a
+cross-site embed gets `403`. Regression test:
+`tests/security/session-error.test.ts`.
+
 **Evidence.** `app/api/auth/session-error/route.ts:8-29` performs
 `supabase.auth.signOut()` and clears the admin cookie on an unauthenticated
 `GET`. A third-party page can embed `<img src="/api/auth/session-error">` to
@@ -365,6 +379,10 @@ same-origin initiator.
 ---
 
 ### A-11 — Low — Media `id` route param interpolated into the backend URL without validation
+
+**Status: Fixed.** `lib/api/media.ts` validates the `id` as a UUID and builds
+every media path through one helper, so a traversal param never reaches
+`fetch`. Regression test: `tests/security/redirect-and-paths.test.ts`.
 
 **Evidence.** `lib/api/media.ts:46` and `app/api/admin/media/[id]/file/route.ts:13`
 build `${MEDIA_PATH}/${id}/signed-url` from a raw route param; `buildUrl`
@@ -380,6 +398,10 @@ token-scoped, so limited.
 
 ### A-12 — Low — CSV filename reflected into `Content-Disposition` without sanitising CR/LF
 
+**Status: Fixed.** `exportEnquiries()` sanitises the backend filename
+(`[^\w.-]` to `_`) before the export route writes the header. Regression test:
+`tests/security/redirect-and-paths.test.ts`.
+
 **Evidence.** `lib/api/enquiries.ts:95` extracts the filename with
 `/filename="?([^";]+)"?/i` (the class matches `\r`/`\n`), and
 `app/api/admin/enquiries/export/route.ts:35` writes it into the response header.
@@ -392,6 +414,11 @@ headers. Backend-controlled, so low.
 ---
 
 ### A-13 — Low — Dev fallback session secret silently masks a short configured secret
+
+**Status: Fixed.** `sessionSecret()` throws when `BFF_SESSION_SECRET` is
+present but shorter than 32 characters in any environment; the dev fallback is
+used only when it is unset. `.env.example` leaves it commented out. Regression
+test: `tests/security/session-secret.test.ts`.
 
 **Evidence.** `lib/auth/session-cookie.ts:27-35`:
 
@@ -727,7 +754,7 @@ Worth recording so they are not weakened later:
    regression-proof. **Open.**
 5. A-3, A-4, A-5 (throttle, CSRF strictness, PKCE) — hardening. **Done.**
 6. B-1 (project `sort_order`) and B-3/B-4/B-5/B-6 — user-visible correctness. **Open.**
-7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish. **A-7 done; the rest open.**
+7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish. **A-7…A-13 done; A-14…A-16 and the B items open.**
 
 ---
 
