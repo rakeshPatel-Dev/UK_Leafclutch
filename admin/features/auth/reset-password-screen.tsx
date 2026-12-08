@@ -38,19 +38,6 @@ async function postAuth(path: string, body?: unknown): Promise<AuthResponse> {
   return data ?? {}
 }
 
-function readHashTokens(): { accessToken: string; refreshToken: string } | null {
-  const hash = window.location.hash.replace(/^#/, "")
-  if (hash.length === 0) return null
-
-  const params = new URLSearchParams(hash)
-  const accessToken = params.get("access_token")
-  const refreshToken = params.get("refresh_token")
-
-  if (!accessToken || !refreshToken) return null
-
-  return { accessToken, refreshToken }
-}
-
 export function ResetPasswordScreen({
   error: initialError,
   requestMode,
@@ -77,14 +64,9 @@ export function ResetPasswordScreen({
     checked.current = true
 
     async function check() {
-      const tokens = readHashTokens()
-
+      // The proxy exchanges the recovery `code` for a session before this page
+      // renders, so no token ever touches the browser URL.
       try {
-        if (tokens) {
-          await postAuth("/api/auth/recovery/exchange", tokens)
-          window.history.replaceState(null, "", window.location.pathname)
-        }
-
         const response = await fetch("/api/auth/recovery/session")
         const data = (await response.json().catch(() => null)) as AuthResponse | null
 
