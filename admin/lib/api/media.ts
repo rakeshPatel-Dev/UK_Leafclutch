@@ -2,6 +2,7 @@ import "server-only"
 
 import { connection } from "next/server"
 
+import { ApiError } from "./errors"
 import { authedRequest, fetchPage, listAllPages, type CursorPage } from "./server"
 import type {
   Media,
@@ -13,6 +14,23 @@ import type {
 } from "./types"
 
 const MEDIA_PATH = "/admin/media"
+const MEDIA_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Reject a non-UUID id before it reaches the URL. `fetch` normalises `..`
+ * segments, so an encoded route param could otherwise retarget the request.
+ */
+function mediaPath(id: string): string {
+  if (!MEDIA_ID_PATTERN.test(id)) {
+    throw new ApiError({
+      status: 400,
+      code: "invalid_id",
+      message: "That media item could not be found.",
+    })
+  }
+
+  return `${MEDIA_PATH}/${id}`
+}
 
 export async function listMedia(): Promise<Media[]> {
   // Reading the session uses the clock; force a request-time render.
@@ -30,20 +48,20 @@ export async function listMediaPage(
 }
 
 export async function readMedia(id: string): Promise<Media> {
-  return authedRequest<Media>(`${MEDIA_PATH}/${id}`)
+  return authedRequest<Media>(mediaPath(id))
 }
 
 export async function patchMedia(id: string, patch: MediaPatch): Promise<Media> {
-  return authedRequest<Media>(`${MEDIA_PATH}/${id}`, { method: "PATCH", body: patch })
+  return authedRequest<Media>(mediaPath(id), { method: "PATCH", body: patch })
 }
 
 export async function deleteMedia(id: string): Promise<void> {
-  await authedRequest<void>(`${MEDIA_PATH}/${id}`, { method: "DELETE" })
+  await authedRequest<void>(mediaPath(id), { method: "DELETE" })
 }
 
 /** Private evidence gets a short-lived signed URL; public media gets its public URL. */
 export async function readMediaUrl(id: string): Promise<SignedUrl> {
-  return authedRequest<SignedUrl>(`${MEDIA_PATH}/${id}/signed-url`)
+  return authedRequest<SignedUrl>(`${mediaPath(id)}/signed-url`)
 }
 
 export async function requestMediaUpload(body: MediaUploadRequest): Promise<MediaUploadResponse> {

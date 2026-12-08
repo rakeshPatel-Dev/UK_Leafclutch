@@ -92,7 +92,9 @@ export async function exportEnquiries(
 
   const suffix = params.size > 0 ? `?${params.toString()}` : ""
   const { text, disposition } = await authedRequestText(`${ENQUIRIES_PATH}/export${suffix}`)
-  const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? "enquiries.csv"
+  const raw = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? "enquiries.csv"
+  // Strip any character that could break out of the header, including CR/LF.
+  const filename = raw.replace(/[^\w.-]/g, "_")
 
   return { text, filename }
 }
