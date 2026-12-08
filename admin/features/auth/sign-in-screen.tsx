@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MfaForm } from "@/features/auth/mfa-form"
+import { safeNext } from "@/lib/auth/safe-next"
 
 type Step = "credentials" | "mfa" | "enrol" | "request"
 
@@ -27,10 +28,6 @@ const REASON_MESSAGES: Record<string, string> = {
   mfa: "Enter your authenticator code to finish signing in.",
   forbidden: "You do not have access to that area.",
   confirm: "That confirmation link is no longer valid.",
-}
-
-function safeNext(value: string | undefined): string {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/"
 }
 
 function BrandLockup() {
