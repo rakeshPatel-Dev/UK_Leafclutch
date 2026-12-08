@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
 import { getSupabaseConfig, previewEnabled } from "@/lib/auth/env"
+import { SUPABASE_COOKIE_OPTIONS } from "@/lib/auth/supabase/cookie-options"
 import {
   INVITE_TOKEN_COOKIE,
   adminCookieName,
@@ -68,6 +69,7 @@ export async function proxy(request: NextRequest) {
 
   if (config) {
     const supabase = createServerClient(config.url, config.publishableKey, {
+      cookieOptions: SUPABASE_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return request.cookies.getAll()

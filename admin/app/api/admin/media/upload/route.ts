@@ -2,16 +2,44 @@ import { createHash } from "node:crypto"
 
 import { NextResponse } from "next/server"
 
-import { describeApiError } from "@/lib/api/errors"
+import { describeApiError, isApiError } from "@/lib/api/errors"
 import { completeMediaUpload, requestMediaUpload } from "@/lib/api/media"
+import { authError, sameOrigin } from "@/lib/auth/route-helpers"
+import { requireSessionUser } from "@/lib/auth/server"
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+// Multipart framing adds a little overhead on top of the file itself.
+const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 256 * 1024
 
 /**
  * Upload a file through the signed Storage URL.
  *
  * A route handler, not a server action: server actions cap the request body
- * at 1 MB, and public images may be up to 10 MB.
+ * at 1 MB, and public images may be up to 10 MB. Authentication (including
+ * aal2) and the same-origin check run before any of the body is read, so an
+ * anonymous request cannot force the server to buffer a large upload.
  */
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) {
+    return authError(403, "forbidden", "This request came from another site.")
+  }
+
+  // Redirects to the session-error route unless there is an aal2 session.
+  await requireSessionUser()
+
+  const declaredLength = Number(request.headers.get("content-length") ?? 0)
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "payload_too_large",
+          message: "That file is too large. The limit is 10 MB.",
+        },
+      },
+      { status: 413 },
+    )
+  }
+
   try {
     const form = await request.formData()
     const file = form.get("file")
@@ -23,6 +51,18 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: { code: "validation_error", message: "Choose a file to upload." } },
         { status: 422 },
+      )
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "payload_too_large",
+            message: "That file is too large. The limit is 10 MB.",
+          },
+        },
+        { status: 413 },
       )
     }
 
@@ -78,10 +118,11 @@ export async function POST(request: Request) {
     return NextResponse.json(media, { status: 201 })
   } catch (error) {
     const presentation = describeApiError(error)
+    const status = isApiError(error) && error.status ? error.status : 400
 
     return NextResponse.json(
       { error: { code: presentation.kind, message: presentation.description } },
-      { status: 400 },
+      { status },
     )
   }
 }

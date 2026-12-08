@@ -3,6 +3,7 @@ import "server-only"
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 import { getSupabaseConfig } from "@/lib/auth/env"
+import { SUPABASE_COOKIE_OPTIONS } from "@/lib/auth/supabase/cookie-options"
 
 /**
  * Server-only Supabase Auth client. The resulting tokens stay in HttpOnly
@@ -16,6 +17,7 @@ export async function createSupabaseServerClient() {
   const cookieStore = await cookies()
 
   return createServerClient(config.url, config.publishableKey, {
+    cookieOptions: SUPABASE_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return cookieStore.getAll()
