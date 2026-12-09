@@ -76,6 +76,66 @@ describe("SectionSummary", () => {
     expect(screen.getByText("2 to review")).toBeInTheDocument()
     expect(screen.queryByText("0 to review")).not.toBeInTheDocument()
   })
+
+  it("draws one bar per section", () => {
+    const { container } = render(<SectionSummary sections={sections} />)
+
+    expect(container.querySelectorAll('[data-slot="section-bar"]')).toHaveLength(sections.length)
+  })
+
+  it("scales each bar against the largest section", () => {
+    const { container } = render(<SectionSummary sections={sections} />)
+
+    const widths = Array.from(container.querySelectorAll('[data-slot="section-bar-total"]')).map(
+      (bar) => Number.parseFloat((bar as HTMLElement).style.width),
+    )
+
+    expect(widths[0]).toBe(100)
+    expect(widths[1]).toBeCloseTo(66.7, 0)
+  })
+
+  it("colours each bar with its own section tone", () => {
+    const { container } = render(<SectionSummary sections={sections} />)
+
+    const [services, projects] = Array.from(
+      container.querySelectorAll('[data-slot="section-bar-total"]'),
+    )
+
+    expect(services).toHaveClass("bg-violet")
+    expect(projects).toHaveClass("bg-success")
+  })
+
+  it("marks the work waiting on a decision in amber", () => {
+    const { container } = render(<SectionSummary sections={sections} />)
+
+    const reviews = Array.from(container.querySelectorAll('[data-slot="section-bar-review"]'))
+
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0]).toHaveClass("bg-amber-400")
+    expect(Number.parseFloat((reviews[0] as HTMLElement).style.width)).toBeCloseTo(33.3, 0)
+  })
+
+  it("draws no review band for a section with nothing waiting", () => {
+    const { container } = render(
+      <SectionSummary sections={[sections[0], { ...sections[1], toReview: 0 }]} />,
+    )
+
+    expect(container.querySelectorAll('[data-slot="section-bar-review"]')).toHaveLength(1)
+  })
+
+  it("copes with an empty section without dividing by zero", () => {
+    const { container } = render(
+      <SectionSummary
+        sections={[{ id: "legal", label: "Legal", href: "/legal", total: 0, toReview: 0 }]}
+      />,
+    )
+
+    expect(
+      Number.parseFloat(
+        (container.querySelector('[data-slot="section-bar-total"]') as HTMLElement).style.width,
+      ),
+    ).toBe(0)
+  })
 })
 
 describe("ActivitySummary", () => {
