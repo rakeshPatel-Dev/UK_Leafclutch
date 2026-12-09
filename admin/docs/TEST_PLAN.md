@@ -13,12 +13,12 @@ specs yet.
 | Suite | Files | Tests |
 | --- | --- | --- |
 | `tests/security/` (A-1…A-13 regressions) | 13 | 86 |
-| `tests/lib/` (logic and transport) | 15 | see Tier 1-2 |
-| `tests/features/` (component behaviour) | 2 | see Tier 3 |
-| `tests/app/` (route handlers) | 5 | see Tier 2 |
+| `tests/lib/` (logic and transport) | 15 | - |
+| `tests/features/` (component behaviour) | 11 | - |
+| `tests/app/` (route handlers) | 6 | - |
 | `e2e/` (journeys) | 0 | see Tier 4 |
 
-Tier 1 and Tier 2 have landed: 281 tests pass in total. Tier 3 and Tier 4 are not started.
+Tiers 1 to 3 have landed: 372 tests pass in total. Tier 4 is not started.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
@@ -80,21 +80,29 @@ Highest value per line: deterministic, fast and they guard the rules that are ea
 Writing these found one defect: `lib/api/http.ts` swallowed its own `configuration_error` into
 `network_error`, so a missing `API_ORIGIN` reported as a connection problem. Fixed in place.
 
-## Tier 3 - component behaviour, Testing Library
+## Tier 3 - component behaviour, Testing Library (landed)
 
 Component tests cover behaviour, not markup. The field registry is the contract, so it is tested
 first; screens over ~1000 lines get a smoke test rather than a brittle full render.
 
 | Suite | What it proves |
 | --- | --- |
-| `tests/features/content/field-renderer.test.tsx` | Every control in the registry renders, an unknown control falls back, required and error states show |
-| `tests/features/content/field-group-form.test.tsx` | zod validation, save and discard, the unsaved-change guard |
-| `tests/features/content/record-picker-dialog.test.tsx` | Search, group filter pills, single versus multi select, footer count |
-| `tests/features/content/*-field.test.tsx` | Working hours, section items and record list add, remove and reorder rows |
-| `tests/features/auth/sign-in-screen.test.tsx` | Client validation, error copy, the throttle message |
-| `tests/features/auth/mfa-form.test.tsx` | Code validation and failure copy |
-| `tests/features/approvals/approval-dialog.test.tsx` | Decision submit; a reason is required on reject |
-| `tests/features/content/collection-screen.test.tsx` | Smoke test: tab switch, filter pill and derived state badge |
+| `tests/features/content/field-renderer.test.tsx` | Every control in the registry renders and is wired: label association, help and counter ids, value coercion, `onChange` shape, the read-only, note, fixed, media-list and block-list states, and the props each composite child receives |
+| `tests/features/content/field-group-form.test.tsx` | Group headings, dotted-path reads and writes, and the added, removed and changed tints against a previous version |
+| `tests/features/content/string-list-field.test.tsx` | Add, edit and remove rows, with the minimum and maximum rules |
+| `tests/features/content/working-hours-field.test.tsx` | Seven fixed rows, the weekend defaults, one day edited at a time, and disabled pickers on a closed day |
+| `tests/features/content/record-list-field.test.tsx` | Row titles, per-row prefixes, nested defaults, add, remove and reorder limits |
+| `tests/features/content/section-items-field.test.tsx` | Selected order, removal, reordering, the record dialog, and the no-records state |
+| `tests/features/content/record-picker-dialog.test.tsx` | Search by title and meta, group pills and counts, single versus multiple selection, the limit, and the empty state |
+| `tests/features/auth/otp-input.test.tsx` | Digit entry, paste, backspace, arrow navigation, completion and the disabled and invalid states |
+| `tests/features/auth/mfa-form.test.tsx` | Enrolment versus verification copy, the QR and manual key, completion submit, busy lock and the error alert |
+
+Deferred from this tier: `sign-in-screen`, `approval-dialog` and `collection-screen`. Their logic is
+a step machine over the routes and actions already covered in Tier 2, or a 1600-line composition that
+would need a brittle full render; Tier 4 exercises them as journeys instead.
+
+`tests/setup.ts` gained a `matchMedia` shim because jsdom does not implement it and
+`useReducedMotion` reads it.
 
 ## Tier 4 - end-to-end journeys, Playwright
 
@@ -122,6 +130,6 @@ An accessibility pass with axe would need a new dependency; it is out of scope u
 ## Order of work
 
 1. ~~Tier 1, then Tier 2~~ - done; roughly 190 cases of real logic with no new dependencies.
-2. Tier 3, highest-value components first.
+2. ~~Tier 3~~ - done for the field registry and the shared controls.
 3. Tier 4 once credentials or `AUTH_PREVIEW=1` for the e2e run are settled.
 4. Wire `npm test` into CI when A-15 is addressed.
