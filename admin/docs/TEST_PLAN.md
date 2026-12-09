@@ -13,9 +13,12 @@ specs yet.
 | Suite | Files | Tests |
 | --- | --- | --- |
 | `tests/security/` (A-1…A-13 regressions) | 13 | 86 |
-| `tests/lib/` (logic and transport) | - | see Tier 1-2 |
-| `tests/features/` (component behaviour) | - | see Tier 3 |
+| `tests/lib/` (logic and transport) | 15 | see Tier 1-2 |
+| `tests/features/` (component behaviour) | 2 | see Tier 3 |
+| `tests/app/` (route handlers) | 5 | see Tier 2 |
 | `e2e/` (journeys) | 0 | see Tier 4 |
+
+Tier 1 and Tier 2 have landed: 281 tests pass in total. Tier 3 and Tier 4 are not started.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
@@ -41,7 +44,7 @@ e2e/                            Playwright journeys, beside the config
 Conventions: `*.test.ts` next to no source file, imports through the `@/` alias, no new dependencies,
 `vi.mock` only at a real seam (network, session, clock).
 
-## Tier 1 - pure logic, no mocks
+## Tier 1 - pure logic, no mocks (landed)
 
 Highest value per line: deterministic, fast and they guard the rules that are easy to get subtly wrong.
 
@@ -58,15 +61,24 @@ Highest value per line: deterministic, fast and they guard the rules that are ea
 | `tests/features/approvals/approval-state.test.ts` | `currentApproval` selection, `targetState` | Decides which approvals need a decision |
 | `tests/features/projects/category-options.test.ts` | `categoryOptions`, `categoryLabel` | Project category pickers read from here |
 
-## Tier 2 - transport and route handlers, `fetch` mocked
+## Tier 2 - transport and route handlers, `fetch` mocked (landed)
 
 | Suite | What it proves |
 | --- | --- |
 | `tests/lib/api/http.test.ts` | Missing `API_ORIGIN` fails as `configuration_error`; timeout maps to `request_timeout`; network failure; non-OK response becomes `ApiError` with request id; `204` returns `undefined`; `apiRequestText` exposes content type and disposition |
-| `tests/lib/api/*.test.ts` | Resource wrappers build the documented path and query and map the response (media id validation is already covered, so no duplicate) |
-| `tests/app/api/auth/*.test.ts` | Happy paths the security suites do not cover: cookie set only at `aal2`, sign-out clears both cookies, enrol returns a factor |
-| `tests/app/api/auth/accept-invite.test.ts` | The raw invite token moves into an HttpOnly cookie and never appears in a URL |
-| `tests/app/api/admin/enquiries/export.test.ts` | Auth required, filter passthrough, CSV content type and filename disposition |
+| `tests/lib/api/resources.test.ts` | Every media and user wrapper builds the documented path and verb, and the audit helpers forward only the filters that are set |
+| `tests/lib/api/enquiries.test.ts` | Page hydration, every read and write path, export query building, and the CSV filename extraction and sanitising |
+| `tests/lib/api/approvals.test.ts` | Approval writes, draft-only targets, per-kind titles and metadata trimming |
+| `tests/lib/api/pickers.test.ts` | Picker grouping, kind splitting and the live-public-media filter |
+| `tests/app/api/auth/sign-in.test.ts` | The success branches (cookie set only at `aal2`, MFA and enrolment steps), credential failures and the session-exchange failure |
+| `tests/app/api/auth/mfa.test.ts` | Code verification, the unverified-factor fallback, enrolment and QR normalisation |
+| `tests/app/api/auth/sign-out.test.ts` | Audit entry, cookie clearing, and the local-preview path |
+| `tests/app/api/auth/accept-invite.test.ts` | Token handling, invalid and expired invitations, and the follow-up sign-in |
+| `tests/app/api/auth/reset-password.test.ts` | The recovery email, the always-equal answer, and the spent-link versus retryable-failure split |
+| `tests/app/api/admin/enquiries-export.test.ts` | Admin-only access, filter passthrough, CSV headers and the failure envelope |
+
+Writing these found one defect: `lib/api/http.ts` swallowed its own `configuration_error` into
+`network_error`, so a missing `API_ORIGIN` reported as a connection problem. Fixed in place.
 
 ## Tier 3 - component behaviour, Testing Library
 
@@ -109,7 +121,7 @@ An accessibility pass with axe would need a new dependency; it is out of scope u
 
 ## Order of work
 
-1. Tier 1, then Tier 2 - roughly 105 cases of real logic with no new dependencies.
+1. ~~Tier 1, then Tier 2~~ - done; roughly 190 cases of real logic with no new dependencies.
 2. Tier 3, highest-value components first.
 3. Tier 4 once credentials or `AUTH_PREVIEW=1` for the e2e run are settled.
 4. Wire `npm test` into CI when A-15 is addressed.

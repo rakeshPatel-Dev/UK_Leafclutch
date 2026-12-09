@@ -61,7 +61,7 @@ Run from `admin/`.
 | `npx shadcn@latest add <name>` | Add a shadcn component |
 | `npx playwright install chromium` | Only if the browser is missing |
 
-The suites are scaffolded with specs for the signed session cookie, role mapping and API error copy. `tests/security/` additionally covers the BFF fixes A-1…A-13 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards, cookie expiry, logout, media paths, CSV headers, session secret). Screen and end-to-end specs are still being added; both commands exit clean when a filter matches no tests (`passWithNoTests`).
+The suites live under `tests/`, mirroring the source tree (`tests/lib/`, `tests/features/`, `tests/app/`), with `tests/security/` covering the BFF fixes A-1…A-13 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards, cookie expiry, logout, media paths, CSV headers, session secret). `docs/TEST_PLAN.md` is the plan and the record of what each tier proves; Tiers 1-2 have landed, and component and end-to-end specs are still being added. Both commands exit clean when a filter matches no tests (`passWithNoTests`).
 
 ## Code style
 
@@ -125,7 +125,7 @@ The suites are scaffolded with specs for the signed session cookie, role mapping
 **Ask first**
 
 - Adding, removing or major-upgrading a dependency. These were deliberately skipped at setup and should not appear unannounced: `date-fns`, `react-dropzone`, `axe-core`.
-- Writing new test files outside `tests/security/`. The security regressions are established; add new cases only when asked, then cover real behaviour rather than placeholders.
+- Opening a new test suite outside the `tests/` tree. Put a source module's tests at the matching path under `tests/` (`tests/lib/`, `tests/features/`, `tests/app/`) and cover real behaviour rather than placeholders; `docs/TEST_PLAN.md` lists what remains.
 - Changing design tokens, brand colours or typography.
 - Changing an API contract, data model or validation rule that the backend also enforces.
 - Repo-wide reformatting, or touching files unrelated to the task.
