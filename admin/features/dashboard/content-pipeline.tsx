@@ -40,7 +40,7 @@ export function ContentPipeline({ pipeline }: { pipeline: PipelineCounts }) {
     <section
       role="region"
       aria-label={`Content pipeline: ${pipeline.total} records`}
-      className="@container relative isolate flex min-h-[150px] flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border/50 ring-inset md:col-span-6 lg:col-span-7"
+      className="@container relative isolate flex min-h-[150px] flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border/50 ring-inset md:col-span-6 lg:col-span-6"
     >
       <span
         aria-hidden="true"

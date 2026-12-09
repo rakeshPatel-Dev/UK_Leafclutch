@@ -83,15 +83,15 @@ describe("SectionSummary", () => {
     expect(container.querySelectorAll('[data-slot="section-bar"]')).toHaveLength(sections.length)
   })
 
-  it("scales each bar against the largest section", () => {
+  it("scales each column against the largest section", () => {
     const { container } = render(<SectionSummary sections={sections} />)
 
-    const widths = Array.from(container.querySelectorAll('[data-slot="section-bar-total"]')).map(
-      (bar) => Number.parseFloat((bar as HTMLElement).style.width),
+    const heights = Array.from(container.querySelectorAll('[data-slot="section-bar"]')).map((bar) =>
+      Number.parseFloat((bar as HTMLElement).style.height),
     )
 
-    expect(widths[0]).toBe(100)
-    expect(widths[1]).toBeCloseTo(66.7, 0)
+    expect(heights[0]).toBe(100)
+    expect(heights[1]).toBeCloseTo(66.7, 0)
   })
 
   it("colours each bar with its own section tone", () => {
@@ -112,7 +112,7 @@ describe("SectionSummary", () => {
 
     expect(reviews).toHaveLength(1)
     expect(reviews[0]).toHaveClass("bg-amber-400")
-    expect(Number.parseFloat((reviews[0] as HTMLElement).style.width)).toBeCloseTo(33.3, 0)
+    expect(Number.parseFloat((reviews[0] as HTMLElement).style.height)).toBeCloseTo(33.3, 0)
   })
 
   it("draws no review band for a section with nothing waiting", () => {
@@ -132,7 +132,7 @@ describe("SectionSummary", () => {
 
     expect(
       Number.parseFloat(
-        (container.querySelector('[data-slot="section-bar-total"]') as HTMLElement).style.width,
+        (container.querySelector('[data-slot="section-bar"]') as HTMLElement).style.height,
       ),
     ).toBe(0)
   })
