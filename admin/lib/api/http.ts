@@ -86,6 +86,9 @@ async function sendRequest(path: string, options: ApiRequestOptions): Promise<Re
       signal,
     })
   } catch (error) {
+    // A configuration failure is our own ApiError and must keep its status.
+    if (error instanceof ApiError) throw error
+
     const timedOut = error instanceof DOMException && error.name === "TimeoutError"
 
     throw new ApiError({
