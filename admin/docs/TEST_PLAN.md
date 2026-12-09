@@ -14,13 +14,13 @@ specs yet.
 | --- | --- | --- |
 | `tests/security/` (A-1…A-13 regressions) | 13 | 86 |
 | `tests/lib/` (logic and transport) | 15 | - |
-| `tests/features/` (component behaviour) | 19 | - |
-| `tests/components/` (shared UI) | 7 | - |
+| `tests/features/` (component behaviour) | 28 | - |
+| `tests/components/` (shared UI) | 9 | - |
 | `tests/config/` (navigation and search) | 2 | - |
 | `tests/app/` (route handlers) | 6 | - |
 | `e2e/` (journeys) | 5 | 23 |
 
-510 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
+581 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
@@ -107,13 +107,20 @@ first; screens over ~1000 lines get a smoke test rather than a brittle full rend
 | `tests/config/navigation.test.ts` | Role filtering, exact versus prefix matching, and detail routes resolving to their index |
 | `tests/config/search.test.ts` | One entry per navigable page, valid child targets, and Admin-only screens hidden from an Editor |
 | `tests/components/shared/*.test.tsx` | Avatars, expiry buckets, status labels, page and empty headers, alerts, cards, search, detail blocks, tabs, pills, confirm dialog and date picker |
-| `tests/features/dashboard/*.test.tsx` | The meter, the pipeline percentages and states, the review queue filters and empty states, the tiles and stat cells |
+| `tests/features/dashboard/*.test.tsx` | The meter, the pipeline percentages and states, the review queue filters and empty states, the tiles, the stat cells and the four summary tiles |
+| `tests/features/content/collection-screen.test.tsx` | The empty collection, create through the action, the editor header and state, the revision footer, saving a draft and the unsaved marker |
+| `tests/features/content/media-screen.test.tsx` | File cards with size, dimensions and visibility, the missing-alt warning, the empty library, selection and bulk delete, and saving alt text from the inspector |
+| `tests/features/enquiries/enquiries-screen.test.tsx` | The three status columns, the empty inbox, the CSV export link, paging, one enquiry's message and details, an internal note and the delete confirmation |
+| `tests/features/approvals/approvals-screen.test.tsx` | The queue, Admin-only recording, the state filters, the empty queue and revoking after confirmation |
+| `tests/features/auth/audit-screen.test.tsx` | Entry counts, the table, the system actor, the empty log, one entry's changes and paging |
+| `tests/features/settings/settings-screen.test.tsx` | The tabbed settings screen, its revision footer and saving a section draft |
+| `tests/features/auth/reset-password-screen.test.tsx` | The session check, a spent link, the password rules, the request flow and the unconfigured state |
+| `tests/features/auth/accept-invite-screen.test.tsx` | The greeting, the password rules, acceptance, MFA and enrolment, and the route's error copy |
+| `tests/components/layout/*.test.tsx` | The account menu and sign-out, and role-filtered sidebar navigation |
 
 Still deferred, each needing a larger mocked surface than the behaviour justifies yet:
-`collection-screen`, `enquiries-screen`, `media-screen`, `approvals-screen`, `audit-screen`,
-`settings-screen`, `sections-editor`, `approval-dialog`, `reset-password-screen`,
-`accept-invite-screen`, the dashboard summary tiles, and the layout shell
-(`app-sidebar`, `app-topbar`, `command-search`, `user-menu`). Tier 4 exercises their routes end to end.
+`sections-editor`, `approval-dialog`, `app-topbar` and `command-search`. Tier 4 exercises their
+routes end to end.
 
 `tests/setup.ts` gained a `matchMedia` shim because jsdom does not implement it and
 `useReducedMotion` reads it.
