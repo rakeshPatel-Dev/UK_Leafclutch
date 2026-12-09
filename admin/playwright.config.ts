@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 
 const port = Number(process.env.PORT ?? 3100)
+const stubPort = Number(process.env.STUB_API_PORT ?? 8099)
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`
 const isCI = Boolean(process.env.CI)
 const externalServer = Boolean(process.env.PLAYWRIGHT_BASE_URL)
@@ -29,22 +30,33 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  // Local preview needs Supabase to be unset, so an empty value in the child
-  // environment wins over .env.local. Point PLAYWRIGHT_BASE_URL at an already
-  // running server to skip this entirely (for example one with real credentials).
+  // Local preview needs Supabase unset, so an empty value in the child
+  // environment wins over .env.local. The stub stands in for the FastAPI
+  // contract, which preview cannot reach without a token of its own. Point
+  // PLAYWRIGHT_BASE_URL at a running server to skip both and use a real stack.
   webServer: externalServer
     ? undefined
-    : {
-        command: `npm run dev -- --port ${port}`,
-        url: baseURL,
-        reuseExistingServer: false,
-        timeout: 120_000,
-        env: {
-          AUTH_PREVIEW: "1",
-          APP_BASE_URL: baseURL,
-          API_ORIGIN: process.env.API_ORIGIN ?? "http://127.0.0.1:8000",
-          SUPABASE_URL: "",
-          SUPABASE_PUBLISHABLE_KEY: "",
+    : [
+        {
+          command: "node e2e/stub-api.mjs",
+          url: `http://127.0.0.1:${stubPort}/health`,
+          reuseExistingServer: true,
+          timeout: 30_000,
+          env: { STUB_API_PORT: String(stubPort) },
         },
-      },
+        {
+          command: `npm run dev -- --port ${port}`,
+          url: baseURL,
+          reuseExistingServer: false,
+          timeout: 120_000,
+          env: {
+            AUTH_PREVIEW: "1",
+            AUTH_PREVIEW_API_TOKEN: "preview-session-token",
+            APP_BASE_URL: baseURL,
+            API_ORIGIN: `http://127.0.0.1:${stubPort}`,
+            SUPABASE_URL: "",
+            SUPABASE_PUBLISHABLE_KEY: "",
+          },
+        },
+      ],
 })

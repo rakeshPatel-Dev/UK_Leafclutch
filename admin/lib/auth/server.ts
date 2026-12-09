@@ -86,6 +86,11 @@ export async function clearInviteToken(): Promise<void> {
 }
 
 export async function readSupabaseAccessToken(): Promise<string | null> {
+  // A preview session has no Supabase token. Preview is local-only and never
+  // reachable in production, so it may call a stub or development API with the
+  // token from `AUTH_PREVIEW_API_TOKEN`; unset, the API stays unreachable.
+  if (previewEnabled()) return process.env.AUTH_PREVIEW_API_TOKEN || null
+
   const supabase = await createSupabaseServerClient()
   const { data } = await supabase.auth.getSession()
 
