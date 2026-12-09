@@ -14,11 +14,13 @@ specs yet.
 | --- | --- | --- |
 | `tests/security/` (A-1…A-13 regressions) | 13 | 86 |
 | `tests/lib/` (logic and transport) | 15 | - |
-| `tests/features/` (component behaviour) | 11 | - |
+| `tests/features/` (component behaviour) | 19 | - |
+| `tests/components/` (shared UI) | 7 | - |
+| `tests/config/` (navigation and search) | 2 | - |
 | `tests/app/` (route handlers) | 6 | - |
 | `e2e/` (journeys) | 5 | 23 |
 
-372 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
+510 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
@@ -94,12 +96,24 @@ first; screens over ~1000 lines get a smoke test rather than a brittle full rend
 | `tests/features/content/record-list-field.test.tsx` | Row titles, per-row prefixes, nested defaults, add, remove and reorder limits |
 | `tests/features/content/section-items-field.test.tsx` | Selected order, removal, reordering, the record dialog, and the no-records state |
 | `tests/features/content/record-picker-dialog.test.tsx` | Search by title and meta, group pills and counts, single versus multiple selection, the limit, and the empty state |
+| `tests/features/content/action-link-field.test.tsx` | Adding and removing the optional link, editing label and target without dropping the other, and the no-button state |
+| `tests/features/content/media-field.test.tsx` | Empty versus chosen file, removing the selection, picking through the dialog, and the media-screen link |
+| `tests/features/content/record-picker-field.test.tsx` | The trigger label, the chosen record, an unknown id, an empty record set, and the owning-screen link |
+| `tests/features/content/version-list.test.tsx` | Loading, error and empty states, the Live marker, and restore offered only for versions older than the live one |
 | `tests/features/auth/otp-input.test.tsx` | Digit entry, paste, backspace, arrow navigation, completion and the disabled and invalid states |
 | `tests/features/auth/mfa-form.test.tsx` | Enrolment versus verification copy, the QR and manual key, completion submit, busy lock and the error alert |
+| `tests/features/auth/sign-in-screen.test.tsx` | The reason banner, client validation, credential, MFA and enrolment steps, the reset request, the preview entry, the safe `next` target and the unconfigured state |
+| `tests/features/auth/users-screen.test.tsx` | The staff and invite views, the You marker, search and clear, the invite dialog, and the resulting invitation |
+| `tests/config/navigation.test.ts` | Role filtering, exact versus prefix matching, and detail routes resolving to their index |
+| `tests/config/search.test.ts` | One entry per navigable page, valid child targets, and Admin-only screens hidden from an Editor |
+| `tests/components/shared/*.test.tsx` | Avatars, expiry buckets, status labels, page and empty headers, alerts, cards, search, detail blocks, tabs, pills, confirm dialog and date picker |
+| `tests/features/dashboard/*.test.tsx` | The meter, the pipeline percentages and states, the review queue filters and empty states, the tiles and stat cells |
 
-Deferred from this tier: `sign-in-screen`, `approval-dialog` and `collection-screen`. Their logic is
-a step machine over the routes and actions already covered in Tier 2, or a 1600-line composition that
-would need a brittle full render; Tier 4 exercises them as journeys instead.
+Still deferred, each needing a larger mocked surface than the behaviour justifies yet:
+`collection-screen`, `enquiries-screen`, `media-screen`, `approvals-screen`, `audit-screen`,
+`settings-screen`, `sections-editor`, `approval-dialog`, `reset-password-screen`,
+`accept-invite-screen`, the dashboard summary tiles, and the layout shell
+(`app-sidebar`, `app-topbar`, `command-search`, `user-menu`). Tier 4 exercises their routes end to end.
 
 `tests/setup.ts` gained a `matchMedia` shim because jsdom does not implement it and
 `useReducedMotion` reads it.

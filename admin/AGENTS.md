@@ -61,7 +61,7 @@ Run from `admin/`.
 | `npx shadcn@latest add <name>` | Add a shadcn component |
 | `npx playwright install chromium` | Only if the browser is missing |
 
-The suites live under `tests/`, mirroring the source tree (`tests/lib/`, `tests/features/`, `tests/app/`), with `tests/security/` covering the BFF fixes A-1…A-13 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards, cookie expiry, logout, media paths, CSV headers, session secret). `docs/TEST_PLAN.md` is the plan and the record of what each tier proves; all four tiers have landed. Both commands exit clean when a filter matches no tests (`passWithNoTests`).
+The suites live under `tests/`, mirroring the source tree (`tests/lib/`, `tests/features/`, `tests/app/`), with `tests/security/` covering the BFF fixes A-1…A-13 in `docs/SECURITY_REVIEW.MD` (cookies, upload guards, throttles, CSRF, recovery, headers, action guards, cookie expiry, logout, media paths, CSV headers, session secret). `docs/TEST_PLAN.md` is the plan and the record of what each tier proves; all four tiers have landed, and the screens that still need a mocked surface are listed there. Both commands exit clean when a filter matches no tests (`passWithNoTests`).
 
 ## Code style
 
