@@ -16,10 +16,9 @@ specs yet.
 | `tests/lib/` (logic and transport) | 15 | - |
 | `tests/features/` (component behaviour) | 11 | - |
 | `tests/app/` (route handlers) | 6 | - |
-| `e2e/` (journeys, preview scope) | 4 | 16 |
+| `e2e/` (journeys) | 5 | 23 |
 
-372 unit and component tests pass, plus 16 end-to-end journeys. Tier 4 covers the preview-reachable
-paths; the four backend journeys are listed under that tier.
+372 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
@@ -105,11 +104,13 @@ would need a brittle full render; Tier 4 exercises them as journeys instead.
 `tests/setup.ts` gained a `matchMedia` shim because jsdom does not implement it and
 `useReducedMotion` reads it.
 
-## Tier 4 - end-to-end journeys, Playwright (landed, preview scope)
+## Tier 4 - end-to-end journeys, Playwright (landed)
 
-`npm run e2e` starts a dev server on port 3100 (override with `PORT`) with local preview auth, so it
-needs no Supabase project or backend. Point `PLAYWRIGHT_BASE_URL` at an already running server to use
-real credentials instead.
+`npm run e2e` starts two servers: `e2e/stub-api.mjs`, a stand-in for the FastAPI contract, and a dev
+server on port 3100 (override with `PORT`) running local preview auth. It therefore needs no Supabase
+project and no backend. Preview has no Supabase session, so the BFF sends the `AUTH_PREVIEW_API_TOKEN`
+the config provides; without that variable preview cannot reach any API. Point `PLAYWRIGHT_BASE_URL`
+at an already running server to use a real stack instead and skip both.
 
 | Spec | Journey |
 | --- | --- |
@@ -117,12 +118,11 @@ real credentials instead.
 | `e2e/session.spec.ts` | Sign-out clears the session and returns to the guard; sign-out and preview refuse a cross-site caller |
 | `e2e/theme.spec.ts` | The dark surface is the charcoal token, painted (compared by pixel, not by string); light stays light; a stored choice applies before the first paint and survives a reload |
 | `e2e/pages.spec.ts` | The no-access page renders with a way back; an unknown path is guarded; the sign-in page carries its own title |
+| `e2e/screens.spec.ts` | The dashboard renders with the real layout; a collection index shows its empty state; the media library renders; the sidebar navigates; the enquiries export returns a CSV; sign-out from the account menu works; the shell theme toggle paints the charcoal surface |
 
-Content, media, enquiries and approvals journeys need a backend, because `AUTH_PREVIEW` has no API
-token: `readSupabaseAccessToken` calls `createSupabaseServerClient`, which throws when Supabase is
-unconfigured, so the dashboard layout cannot load picker records. Preview sign-in therefore lands on
-an error page today. Those four journeys are written once the backend is available, or once preview
-gains a placeholder token.
+The stub answers the seven API calls a render needs and gives every collection an empty page, so these
+journeys cover routing, the guards, the layout and the screens' empty states - not CRUD, which needs
+the real backend.
 
 ## Deliberately not tested
 
@@ -137,5 +137,5 @@ An accessibility pass with axe would need a new dependency; it is out of scope u
 
 1. ~~Tier 1, then Tier 2~~ - done; roughly 190 cases of real logic with no new dependencies.
 2. ~~Tier 3~~ - done for the field registry and the shared controls.
-3. ~~Tier 4~~ - done for the paths preview can reach; the backend journeys need the stack running.
+3. ~~Tier 4~~ - done; the journeys run against the stub. CRUD coverage needs the real backend.
 4. Wire `npm test` and `npm run e2e` into CI when A-15 is addressed.
