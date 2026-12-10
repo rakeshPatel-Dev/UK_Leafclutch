@@ -42,6 +42,7 @@ export function ConfirmDialog({
   onConfirm: () => void
   children?: ReactNode
 }) {
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
 
   return (
@@ -51,7 +52,12 @@ export function ConfirmDialog({
         if (!pending) onOpenChange(next)
       }}
     >
-      <DialogContent className="max-w-md" initialFocus={confirmButtonRef}>
+      {/* A destructive action focuses Cancel so a stray Enter is safe; a
+          non-destructive one focuses the confirm so Enter goes through. */}
+      <DialogContent
+        className="max-w-md"
+        initialFocus={destructive ? cancelButtonRef : confirmButtonRef}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -59,7 +65,7 @@ export function ConfirmDialog({
         {children}
         <DialogFooter>
           <Button
-            ref={confirmButtonRef}
+            ref={cancelButtonRef}
             type="button"
             variant="ghost"
             disabled={pending}
@@ -69,6 +75,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
+            ref={confirmButtonRef}
             type="button"
             variant={destructive ? "destructive" : "default"}
             disabled={pending}

@@ -13,6 +13,8 @@ type AnimatedListProps<T> = {
   itemClassName?: string | ((item: T) => string | undefined)
   /** False while a drag owns the positions, so layout springs do not fight it. */
   animateLayout?: boolean
+  /** A fixed first cell, rendered before the mapped items. */
+  leading?: ReactNode
 }
 
 /** Keeps searchable and filterable lists from popping between result sets. */
@@ -23,6 +25,7 @@ export function AnimatedList<T>({
   className,
   itemClassName,
   animateLayout = true,
+  leading,
 }: AnimatedListProps<T>) {
   const reduceMotion = useReducedMotion()
   const shouldReduceMotion = reduceMotion ?? false
@@ -30,6 +33,7 @@ export function AnimatedList<T>({
 
   return (
     <motion.ul layout={layoutAnimation} className={className}>
+      {leading ? <li>{leading}</li> : null}
       <AnimatePresence initial={false} mode="popLayout">
         {items.map((item) => (
           <motion.li

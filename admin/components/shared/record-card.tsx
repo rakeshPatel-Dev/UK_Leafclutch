@@ -14,7 +14,9 @@ export function RecordCard({
   title,
   meta,
   icon: Icon,
+  media,
   tone = "neutral",
+  wash = true,
   chips,
   footer,
   className,
@@ -22,8 +24,12 @@ export function RecordCard({
   href: string
   title: string
   meta?: ReactNode
-  icon: LucideIcon
+  icon?: LucideIcon
+  /** A real thumbnail, shown instead of the icon well. */
+  media?: ReactNode
   tone?: Tone
+  /** Set false for a quiet card without the state-tinted top wash. */
+  wash?: boolean
   chips?: ReactNode
   footer?: ReactNode
   className?: string
@@ -35,23 +41,31 @@ export function RecordCard({
         className,
       )}
     >
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b to-transparent",
-          toneWash[tone],
-        )}
-      />
+      {wash ? (
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b to-transparent",
+            toneWash[tone],
+          )}
+        />
+      ) : null}
 
       <div className="relative flex items-start justify-between gap-3">
-        <span
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 ring-foreground/5 ring-inset",
-            toneChip[tone],
-          )}
-        >
-          <Icon aria-hidden="true" className="size-5" />
-        </span>
+        {media ? (
+          <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/5 ring-inset">
+            {media}
+          </span>
+        ) : Icon ? (
+          <span
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 ring-foreground/5 ring-inset",
+              toneChip[tone],
+            )}
+          >
+            <Icon aria-hidden="true" className="size-5" />
+          </span>
+        ) : null}
         {chips ? <div className="flex flex-wrap justify-end gap-1.5">{chips}</div> : null}
       </div>
 
