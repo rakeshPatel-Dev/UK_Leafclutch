@@ -68,5 +68,10 @@ export function useActionToast() {
     )
   }
 
-  return { track, trackResult }
+  /** A standalone success toast, for a follow-up step such as opening a new record. */
+  function notify(message: string) {
+    toast.success(message)
+  }
+
+  return { track, trackResult, notify }
 }
