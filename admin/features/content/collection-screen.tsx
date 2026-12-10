@@ -28,7 +28,6 @@ import {
   ArrowDown,
   ArrowUp,
   BadgeCheck,
-  ChevronRight,
   EyeOff,
   FilePlus2,
   Globe2,
@@ -51,9 +50,12 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
+import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
 import { PageHeader } from "@/components/shared/page-header"
+import { RevisionHistoryButton } from "@/components/shared/revision-line"
 import { SearchInput } from "@/components/shared/search-input"
 import { ViewTabs } from "@/components/shared/view-tabs"
 import { useSession } from "@/components/providers/session-provider"
@@ -77,6 +79,7 @@ import {
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { VersionList } from "@/features/content/version-list"
 import { useActionToast } from "@/hooks/use-action-toast"
+import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import {
   approveLegalPageRecord,
@@ -166,6 +169,9 @@ type Busy =
 
 /** Collections the API seeds and never lets the UI create or delete. */
 const FIXED_COLLECTIONS = new Set<Collection>(["page-sections", "legal-pages", "site-settings"])
+
+/** Rows shown per page in the collection list. */
+const PAGE_SIZE = 20
 
 /** Keep the dragged row inside its list card, moving straight up or down. */
 function clampToVerticalList(getList: () => HTMLElement | null): Modifier {
@@ -259,8 +265,6 @@ function RecordRow({
       >
         {selected ? (
           freezeHighlight ? (
-            // A plain element while dragging: the layoutId spring would fight
-            // the sortable transform and leave the card behind the row.
             <span
               aria-hidden="true"
               className="absolute inset-0 rounded-2xl bg-card shadow-card ring-1 ring-border/60"
@@ -323,7 +327,6 @@ function RecordRow({
  * owns its own records, drafts and saved copies; the header and the actions
  * follow whichever record is selected.
  */
-/** Collections whose records appear in the cross-screen pickers. */
 const PICKER_COLLECTIONS = new Set<string>([
   "services",
   "service-categories",
@@ -359,12 +362,14 @@ export function CollectionScreen({
   const [viewId, setViewId] = useState(views[0].id)
   const [query, setQuery] = useState("")
   const [filterValue, setFilterValue] = useState("all")
+  const [page, setPage] = useState(0)
   const [busy, setBusy] = useState<Busy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { trackResult } = useActionToast()
   const invalidatePickers = useInvalidatePickerRecords()
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const inReviewEdit = useInReviewEdit()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyPanelOpen, setHistoryPanelOpen] = useState<boolean | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -416,20 +421,6 @@ export function CollectionScreen({
   }
 
   useEffect(() => {
-    if (!hasDirty) return
-
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
-  }, [hasDirty])
-
-  // dnd-kit already animated the rows into place; let a paint land on the new
-  // order before framer-motion re-measures it and starts a second animation.
-  useEffect(() => {
     if (!settling) return
 
     let second = 0
@@ -443,8 +434,6 @@ export function CollectionScreen({
     }
   }, [settling])
 
-  // The dedicated editor keeps history in its left panel, so it reloads when a
-  // pointer changes (save, publish, restore) instead of waiting for a click.
   useEffect(() => {
     if (showList || !recordId) return
 
@@ -489,6 +478,7 @@ export function CollectionScreen({
     if (!result.ok) return null
 
     if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
+    inReviewEdit.reset()
     setViewState((state) => ({
       ...state,
       [viewId]: {
@@ -503,16 +493,18 @@ export function CollectionScreen({
     return result.data
   }
 
-  async function save() {
-    if (!record || pending) return
+  async function save(): Promise<boolean> {
+    if (!record || pending) return false
 
     setBusy("save")
     setError(null)
-    await persistDraft()
+    const saved = await persistDraft()
     setBusy(null)
+    return saved !== null
   }
 
   function replaceRecord(next: ContentRecord) {
+    inReviewEdit.reset()
     setViewState((state) => ({
       ...state,
       [viewId]: {
@@ -721,7 +713,6 @@ export function CollectionScreen({
     setSnapshotLoading(false)
   }
 
-  /** Return to the version list: the dialog on list screens, the panel on editors. */
   function backFromVersion() {
     closeVersion()
 
@@ -861,12 +852,14 @@ export function CollectionScreen({
     setActiveIds((state) => ({ ...state, [viewId]: created.record.id }))
     setQuery("")
     setFilterValue("all")
+    setPage(Math.floor(visibleRecords.length / PAGE_SIZE))
   }
 
   function selectView(next: string) {
     setViewId(next)
     setQuery("")
     setFilterValue("all")
+    setPage(0)
   }
 
   const filterOptions = view.filter ? view.filter.options(snapshot) : []
@@ -883,7 +876,11 @@ export function CollectionScreen({
     return matchesQuery && matchesFilter
   })
 
-  /** Save a new order, keeping filtered-out records in their slots. */
+  const pageCount = Math.max(1, Math.ceil(visibleRecords.length / PAGE_SIZE))
+  const pageIndex = Math.min(page, pageCount - 1)
+  const pageStart = pageIndex * PAGE_SIZE
+  const pageRecords = visibleRecords.slice(pageStart, pageStart + PAGE_SIZE)
+
   async function persistOrder(nextVisibleIds: string[]) {
     if (pending) return
 
@@ -892,15 +889,12 @@ export function CollectionScreen({
     const nextCurrentIds = current.records.map((entry) =>
       visible.has(entry.id) ? nextVisibleIds[cursor++] : entry.id,
     )
-    // Sibling views share one collection (proof kinds), so positions run
-    // across all of them and a figure never disturbs a testimonial or logo.
     const siblings = views.filter((entry) => entry.collection === view.collection)
     const order = siblings.flatMap((entry) =>
       entry.id === view.id ? nextCurrentIds : viewState[entry.id].records.map((item) => item.id),
     )
     const previous = new Map(siblings.map((sibling) => [sibling.id, viewState[sibling.id].records]))
 
-    // Apply immediately so the row does not snap back while the request runs.
     applyOrder(order)
 
     setBusy("reorder")
@@ -998,7 +992,7 @@ export function CollectionScreen({
           className="mt-8"
           action={
             view.create ? (
-              <Button type="button" onClick={add}>
+              <Button type="button" data-new-record="" aria-keyshortcuts="Shift+N" onClick={add}>
                 <Plus aria-hidden="true" className="size-4" />
                 New {view.singular}
               </Button>
@@ -1011,7 +1005,7 @@ export function CollectionScreen({
 
   const recordState = contentState(record)
   const historyLoading = loadingVersions || (!showList && loadedHistoryKey !== historyKey)
-  const canSubmit = recordState !== "published" && record.draft_state !== "in_review"
+  const canSubmit = !isAdmin && recordState !== "published" && record.draft_state !== "in_review"
   const canPublish = isAdmin && recordState !== "published"
   const canUnpublish = isAdmin && record.published_version_id !== null
   const canDelete =
@@ -1059,7 +1053,13 @@ export function CollectionScreen({
               <Undo2 aria-hidden="true" className="size-4" />
               Discard
             </Button>
-            <Button type="button" disabled={!dirty || pending} onClick={save}>
+            <Button
+              type="button"
+              data-save-primary=""
+              aria-keyshortcuts="Control+S Meta+S"
+              disabled={!dirty || pending}
+              onClick={save}
+            >
               <Save aria-hidden="true" className="size-4" />
               {busy === "save" ? "Saving…" : "Save changes"}
             </Button>
@@ -1149,48 +1149,35 @@ export function CollectionScreen({
           </div>
         }
         footer={
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
+          <RevisionHistoryButton
+            revision={record.revision}
+            updatedBy={record.updatedBy}
+            updatedAt={record.updatedAt}
             disabled={pending}
-            aria-haspopup={showList ? "dialog" : undefined}
-            aria-expanded={showList ? undefined : historyPanelVisible}
+            expanded={showList ? undefined : historyPanelVisible}
+            label={
+              showList || !historyPanelVisible ? "Show version history" : "Hide version history"
+            }
             onClick={showList ? openHistory : () => setHistoryPanelOpen(!historyPanelVisible)}
-            className="group/updated h-auto gap-1 p-0 text-sm font-normal text-muted-foreground hover:text-foreground hover:no-underline"
-          >
-            Revision {record.revision} · {record.updatedBy} · {record.updatedAt}
-            <span className="sr-only">
-              . {showList || !historyPanelVisible ? "Show version history" : "Hide version history"}
-            </span>
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(
-                "size-4 transition-[opacity,transform] duration-200 sm:opacity-0 sm:group-hover/updated:opacity-100 sm:group-focus-visible/updated:opacity-100",
-                !showList && historyPanelVisible && "rotate-90 opacity-100",
-              )}
-            />
-          </Button>
+          />
         }
       />
 
-      {approvalBlocked ? (
+      {approvalBlocked && isAdmin ? (
         <InlineAlert tone="warning" className="mt-4">
           <span className="flex flex-wrap items-center justify-between gap-3">
             <span>This version needs an active client approval before it can be published.</span>
-            {isAdmin ? (
-              <Link
-                href={`/approvals?record=${record.id}`}
-                className="shrink-0 rounded-full border border-warning/30 px-3 py-1 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
-              >
-                Record approval
-              </Link>
-            ) : null}
+            <Link
+              href={`/approvals?record=${record.id}`}
+              className="shrink-0 rounded-full border border-warning/30 px-3 py-1 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            >
+              Record approval
+            </Link>
           </span>
         </InlineAlert>
       ) : null}
 
-      {view.requiresLegalApproval ? (
+      {view.requiresLegalApproval && isAdmin ? (
         <InlineAlert tone="neutral" className="mt-4">
           A legal page needs a second Admin to approve the current draft before it can be published.
           Approval creates a new version, so it must be approved again after further edits.
@@ -1214,6 +1201,7 @@ export function CollectionScreen({
         </div>
       ) : null}
 
+      {/* FIX: grid itself needs `min-h-0` so it can shrink below its content. */}
       <motion.div
         key={view.id}
         role="tabpanel"
@@ -1225,150 +1213,202 @@ export function CollectionScreen({
         className={cn(
           "mt-6 grid min-h-0 gap-6",
           showList
-            ? "lg:flex-1 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-stretch lg:gap-8"
+            ? "lg:min-h-0 lg:flex-1 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-stretch lg:gap-8"
             : historyPanelVisible
-              ? "min-[1400px]:flex-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)] min-[1400px]:items-stretch min-[1400px]:gap-8"
-              : "min-[1400px]:flex-1",
+              ? "min-[1400px]:min-h-0 min-[1400px]:flex-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)] min-[1400px]:items-stretch min-[1400px]:gap-8"
+              : "min-[1400px]:min-h-0 min-[1400px]:flex-1",
         )}
       >
         {showList ? (
-          <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-            <div className="flex items-center gap-4 pt-1 pl-1">
-              <SearchInput
-                id={`collection-search-${view.id}`}
-                value={query}
-                label={`Search ${view.label.toLowerCase()}`}
-                className="min-w-0 flex-1"
-                onChange={setQuery}
-              />
-              {view.create ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={`New ${view.singular}`}
-                  title={`New ${view.singular}`}
-                  onClick={add}
-                >
-                  <Plus aria-hidden="true" className="size-4" />
-                </Button>
-              ) : null}
-            </div>
-
-            {view.filter ? (
-              <LayoutGroup id="collection-filters">
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  <FilterPill
-                    active={filterValue === "all"}
-                    layoutId="collection-filter-pill"
-                    reduceMotion={reduceMotion}
-                    onClick={() => setFilterValue("all")}
-                  >
-                    All
-                  </FilterPill>
-                  {filterOptions.map((option) => (
-                    <FilterPill
-                      key={option.value}
-                      active={filterValue === option.value}
-                      layoutId="collection-filter-pill"
-                      reduceMotion={reduceMotion}
-                      onClick={() => setFilterValue(option.value)}
-                    >
-                      {option.label}
-                    </FilterPill>
-                  ))}
-                </div>
-              </LayoutGroup>
-            ) : null}
-
-            {/* A stable id keeps dnd-kit's generated aria ids equal on server and client. */}
-            <DndContext
-              id="collection-reorder"
-              sensors={sensors}
-              modifiers={dragModifiers}
-              collisionDetection={closestCenter}
-              onDragStart={handleDragStart}
-              onDragCancel={handleDragCancel}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext
-                items={visibleRecords.map((entry) => entry.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <div ref={setListRef}>
-                  <AnimatedList
-                    items={visibleRecords}
-                    getKey={(entry) => entry.id}
-                    animateLayout={draggingId === null && !settling}
-                    className={cn(
-                      "mt-4 flex flex-col gap-1 rounded-3xl border border-border/60 bg-card/50 p-2 shadow-sm",
-                      visibleRecords.length === 0 && "hidden",
-                    )}
-                  >
-                    {(entry) => {
-                      const state = contentState(entry)
-                      const extra = view.meta?.(entry.id, snapshot)
-                      const deletable =
-                        isAdmin &&
-                        !FIXED_COLLECTIONS.has(view.collection) &&
-                        entry.published_version_id === null
-
-                      return (
-                        <RecordRow
-                          id={entry.id}
-                          title={
-                            view.title(current.values[entry.id]) || `Untitled ${view.singular}`
-                          }
-                          extra={extra}
-                          state={state}
-                          dirty={!isSameValues(current.values[entry.id], current.saved[entry.id])}
-                          selected={entry.id === record.id}
-                          reorderable={canReorder}
-                          pending={pending}
-                          freezeHighlight={draggingId === entry.id || settling}
-                          onSelect={() =>
-                            setActiveIds((state) => ({ ...state, [viewId]: entry.id }))
-                          }
-                          onDelete={
-                            deletable
-                              ? () => {
-                                  setActiveIds((state) => ({ ...state, [viewId]: entry.id }))
-                                  setConfirmDelete(true)
-                                }
-                              : undefined
-                          }
-                          layoutId={`collection-record-active-${view.id}`}
-                        />
-                      )
-                    }}
-                  </AnimatedList>
-                </div>
-              </SortableContext>
-            </DndContext>
-
-            {visibleRecords.length === 0 ? (
-              <EmptyState
-                icon={SearchX}
-                tone="info"
-                title="Nothing matches that search"
-                description="Try a different word, or clear the search and filter."
-                className="mt-4"
-                action={
+          // FIX: left column is a bounded flex column — chrome is shrink-0,
+          // the list wrapper is flex-1 min-h-0 and owns the scroll.
+          <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
+            {/* Fixed chrome: search + new button + filter pills */}
+            <div className="shrink-0">
+              <div className="flex items-center gap-4 pt-1 pl-1">
+                <SearchInput
+                  id={`collection-search-${view.id}`}
+                  value={query}
+                  label={`Search ${view.label.toLowerCase()}`}
+                  className="min-w-0 flex-1"
+                  onChange={(value) => {
+                    setQuery(value)
+                    setPage(0)
+                  }}
+                />
+                {view.create ? (
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setQuery("")
-                      setFilterValue("all")
-                    }}
+                    size="icon"
+                    data-new-record=""
+                    aria-keyshortcuts="Shift+N"
+                    aria-label={`New ${view.singular}`}
+                    title={`New ${view.singular}`}
+                    onClick={add}
                   >
-                    <X aria-hidden="true" className="size-4" />
-                    Clear search and filter
+                    <Plus aria-hidden="true" className="size-4" />
                   </Button>
-                }
-              />
-            ) : null}
+                ) : null}
+              </div>
+
+              {view.filter ? (
+                <LayoutGroup id="collection-filters">
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <FilterPill
+                      active={filterValue === "all"}
+                      layoutId="collection-filter-pill"
+                      reduceMotion={reduceMotion}
+                      onClick={() => {
+                        setFilterValue("all")
+                        setPage(0)
+                      }}
+                    >
+                      All
+                    </FilterPill>
+                    {filterOptions.map((option) => (
+                      <FilterPill
+                        key={option.value}
+                        active={filterValue === option.value}
+                        layoutId="collection-filter-pill"
+                        reduceMotion={reduceMotion}
+                        onClick={() => {
+                          setFilterValue(option.value)
+                          setPage(0)
+                        }}
+                      >
+                        {option.label}
+                      </FilterPill>
+                    ))}
+                  </div>
+                </LayoutGroup>
+              ) : null}
+            </div>
+
+            {/* FIX: only this block scrolls. */}
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
+              {/* A stable id keeps dnd-kit's generated aria ids equal on server and client. */}
+              <DndContext
+                id="collection-reorder"
+                sensors={sensors}
+                modifiers={dragModifiers}
+                collisionDetection={closestCenter}
+                onDragStart={handleDragStart}
+                onDragCancel={handleDragCancel}
+                onDragEnd={handleDragEnd}
+              >
+                <SortableContext
+                  items={pageRecords.map((entry) => entry.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div ref={setListRef}>
+                    <AnimatedList
+                      items={pageRecords}
+                      getKey={(entry) => entry.id}
+                      animateLayout={draggingId === null && !settling}
+                      className={cn(
+                        "flex flex-col gap-1 rounded-3xl border border-border/60 bg-card/50 p-2 shadow-sm",
+                        visibleRecords.length === 0 && "hidden",
+                      )}
+                    >
+                      {(entry) => {
+                        const state = contentState(entry)
+                        const extra = view.meta?.(entry.id, snapshot)
+                        const deletable =
+                          isAdmin &&
+                          !FIXED_COLLECTIONS.has(view.collection) &&
+                          entry.published_version_id === null
+
+                        return (
+                          <RecordRow
+                            id={entry.id}
+                            title={
+                              view.title(current.values[entry.id]) || `Untitled ${view.singular}`
+                            }
+                            extra={extra}
+                            state={state}
+                            dirty={!isSameValues(current.values[entry.id], current.saved[entry.id])}
+                            selected={entry.id === record.id}
+                            reorderable={canReorder}
+                            pending={pending}
+                            freezeHighlight={draggingId === entry.id || settling}
+                            onSelect={() =>
+                              setActiveIds((state) => ({ ...state, [viewId]: entry.id }))
+                            }
+                            onDelete={
+                              deletable
+                                ? () => {
+                                    setActiveIds((state) => ({ ...state, [viewId]: entry.id }))
+                                    setConfirmDelete(true)
+                                  }
+                                : undefined
+                            }
+                            layoutId={`collection-record-active-${view.id}`}
+                          />
+                        )
+                      }}
+                    </AnimatedList>
+                  </div>
+                </SortableContext>
+              </DndContext>
+
+              {pageCount > 1 ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1">
+                  <p className="text-sm text-muted-foreground tabular-nums">
+                    Showing {pageStart + 1}–{pageStart + pageRecords.length} of{" "}
+                    {visibleRecords.length}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pageIndex === 0}
+                      onClick={() => setPage(pageIndex - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      Page {pageIndex + 1} of {pageCount}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pageIndex >= pageCount - 1}
+                      onClick={() => setPage(pageIndex + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {visibleRecords.length === 0 ? (
+                <EmptyState
+                  icon={SearchX}
+                  tone="info"
+                  title="Nothing matches that search"
+                  description="Try a different word, or clear the search and filter."
+                  className="mt-4"
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setQuery("")
+                        setFilterValue("all")
+                        setPage(0)
+                      }}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                      Clear search and filter
+                    </Button>
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         ) : historyPanelVisible ? (
           <aside
@@ -1439,11 +1479,12 @@ export function CollectionScreen({
           </aside>
         ) : null}
 
+        {/* FIX: right column scrolls independently; no `h-full` stretch. */}
         <div
           className={cn(
             "min-w-0",
             showList
-              ? "min-h-0"
+              ? "min-h-0 lg:overflow-y-auto"
               : cn(
                   "min-h-0",
                   historyPanelVisible ? "order-2 min-[1400px]:overflow-hidden" : "order-1",
@@ -1455,20 +1496,27 @@ export function CollectionScreen({
             initial={reduceMotion ? false : { opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
-            className={cn("min-h-0", showList ? "lg:h-full" : "min-[1400px]:h-full")}
+            className="min-h-0"
           >
             <FieldGroupForm
               groups={view.groups(snapshot)}
               values={values}
+              baselineValues={saved}
               idPrefix={`${view.id}-${record.id}`}
               onChange={(next) =>
-                setViewState((state) => ({
-                  ...state,
-                  [viewId]: {
-                    ...state[viewId],
-                    values: { ...state[viewId].values, [record.id]: next },
-                  },
-                }))
+                inReviewEdit.intercept(
+                  record.id,
+                  record.draft_state === "in_review",
+                  next,
+                  (value) =>
+                    setViewState((state) => ({
+                      ...state,
+                      [viewId]: {
+                        ...state[viewId],
+                        values: { ...state[viewId].values, [record.id]: value },
+                      },
+                    })),
+                )
               }
             />
           </motion.div>
@@ -1512,6 +1560,16 @@ export function CollectionScreen({
         confirmIcon={Trash2}
         onConfirm={remove}
       />
+
+      <InReviewEditDialog
+        open={inReviewEdit.open}
+        onOpenChange={(open) => {
+          if (!open) inReviewEdit.cancel()
+        }}
+        onContinue={inReviewEdit.continueEditing}
+      />
+
+      <UnsavedChangesGuard dirty={hasDirty} onSave={save} />
 
       {showList ? (
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
@@ -1575,8 +1633,6 @@ export function CollectionScreen({
             ) : snapshotError ? (
               <InlineAlert className="m-4">{snapshotError}</InlineAlert>
             ) : snapshotVersion ? (
-              // A disabled fieldset makes every existing control inert, so the
-              // snapshot reuses the editor without a second read-only renderer.
               <fieldset disabled className="min-w-0">
                 <FieldGroupForm
                   groups={view.groups(snapshot)}

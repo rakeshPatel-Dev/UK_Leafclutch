@@ -17,6 +17,8 @@ const actions = vi.hoisted(() => ({
   unpublishContentRecord: vi.fn(),
 }))
 
+const session = vi.hoisted(() => ({ role: "admin" as "admin" | "editor" }))
+
 vi.mock("@/lib/actions/content", () => actions)
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
@@ -27,7 +29,7 @@ vi.mock("@/components/providers/session-provider", () => ({
     id: "u1",
     name: "Sandesh Thapa",
     email: "s@example.com",
-    role: "admin",
+    role: session.role,
     initials: "ST",
   }),
 }))
@@ -94,6 +96,7 @@ function renderScreen(overrides: Partial<CollectionViewConfig> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  session.role = "admin"
   actions.createContentRecord.mockResolvedValue({
     ok: true,
     data: {
@@ -148,8 +151,79 @@ describe("a collection with a record", () => {
     expect(screen.getByRole("heading", { name: "How long does it take?" })).toBeInTheDocument()
     expect(screen.getByText("Draft")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Submit for review/ })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Submit for review/ })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument()
+  })
+
+  it("hides the client-approval warning from editors", () => {
+    session.role = "editor"
+    renderScreen({
+      requiresApproval: true,
+      records: [faq],
+      values: { r1: { question: "How long does it take?" } },
+    })
+
+    expect(screen.queryByText(/active client approval/)).not.toBeInTheDocument()
+  })
+
+  it("shows the client-approval warning to admins", () => {
+    renderScreen({
+      requiresApproval: true,
+      records: [faq],
+      values: { r1: { question: "How long does it take?" } },
+    })
+
+    expect(screen.getByText(/active client approval/)).toBeInTheDocument()
+  })
+
+  it("asks before editing once the record is in review", async () => {
+    session.role = "editor"
+    actions.submitContentRecord.mockResolvedValue({
+      ok: true,
+      data: record({ draft_state: "in_review", draft_version_id: "v3" }),
+    })
+    renderScreen({ records: [faq], values: { r1: { question: "How long does it take?" } } })
+
+    const question = screen.getByRole("textbox", { name: "Question" })
+    await userEvent.type(question, "?")
+    await userEvent.click(screen.getByRole("button", { name: /Submit for review/ }))
+    await waitFor(() =>
+      expect(actions.submitContentRecord).toHaveBeenCalledWith({
+        collection: "faqs",
+        id: "r1",
+        path: "/faqs",
+      }),
+    )
+
+    await userEvent.type(question, "!")
+
+    expect(await screen.findByText("Edit while in review?")).toBeInTheDocument()
+  })
+
+  it("warns again on the next review cycle without a page refresh", async () => {
+    session.role = "editor"
+    actions.submitContentRecord.mockResolvedValue({
+      ok: true,
+      data: record({ draft_state: "in_review", draft_version_id: "v3" }),
+    })
+    renderScreen({ records: [faq], values: { r1: { question: "How long does it take?" } } })
+
+    const question = screen.getByRole("textbox", { name: "Question" })
+
+    // First cycle: submit, edit, continue.
+    await userEvent.click(screen.getByRole("button", { name: /Submit for review/ }))
+    await userEvent.type(question, "!")
+    await userEvent.click(await screen.findByRole("button", { name: "Continue editing" }))
+
+    // Saving moves the record back to draft.
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(actions.saveContentDraft).toHaveBeenCalled())
+
+    // Second cycle: submit again, and the next edit must warn again.
+    await userEvent.click(screen.getByRole("button", { name: /Submit for review/ }))
+    await userEvent.type(question, "?")
+
+    expect(await screen.findByText("Edit while in review?")).toBeInTheDocument()
   })
 
   it("shows the saved revision and who last touched it", () => {

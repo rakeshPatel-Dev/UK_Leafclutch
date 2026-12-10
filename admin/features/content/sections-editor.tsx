@@ -2,11 +2,12 @@
 
 import { LayoutGroup, motion } from "framer-motion"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
-import { ChevronRight, Save, Undo2 } from "lucide-react"
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { Save, Undo2 } from "lucide-react"
+import { useRef, useState, type KeyboardEvent } from "react"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { VersionList } from "@/features/content/version-list"
 import { useActionToast } from "@/hooks/use-action-toast"
+import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import {
   loadContentVersion,
@@ -26,8 +27,11 @@ import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 import { useSession } from "@/components/providers/session-provider"
 import { InlineAlert } from "@/components/shared/inline-alert"
+import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
+import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
+import { RevisionHistoryButton } from "@/components/shared/revision-line"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -79,6 +83,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
       ) as Record<SectionKey, SectionMeta>,
   )
   const [pending, setPending] = useState(false)
+  const inReviewEdit = useInReviewEdit()
   const { trackResult } = useActionToast()
   const { role } = useSession()
   const isAdmin = role === "admin"
@@ -114,21 +119,9 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   }
   const hasDirty = SECTION_KEYS.some((key) => dirty[key])
 
-  useEffect(() => {
-    if (!hasDirty) return
-
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
-  }, [hasDirty])
-
-  async function saveSection(key: SectionKey) {
+  async function saveSection(key: SectionKey): Promise<boolean> {
     const section = sections[key]
-    if (!section || pending) return
+    if (!section || pending) return false
 
     setPending(true)
 
@@ -148,8 +141,9 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
 
     setPending(false)
 
-    if (!result.ok) return
+    if (!result.ok) return false
 
+    inReviewEdit.reset()
     const record = result.data
     const createdVersion = record.draft_version_id !== versions[key]
 
@@ -164,6 +158,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         updatedAt: record.updatedAt,
       },
     }))
+
+    return true
   }
 
   function discardSection(key: SectionKey) {
@@ -267,6 +263,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
 
     if (!result.ok) return
 
+    inReviewEdit.reset()
     const { record } = result.data
     const nextValues = asFormValues((result.data.values as { payload?: FormValue }).payload)
 
@@ -332,6 +329,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
             </Button>
             <Button
               type="button"
+              data-save-primary=""
+              aria-keyshortcuts="Control+S Meta+S"
               disabled={!dirty[active] || pending}
               onClick={() => saveSection(active)}
             >
@@ -341,22 +340,13 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
           </div>
         }
         footer={
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
+          <RevisionHistoryButton
+            revision={activeMeta.revision}
+            updatedBy={activeMeta.updatedBy}
+            updatedAt={activeMeta.updatedAt}
             disabled={pending}
-            aria-haspopup="dialog"
             onClick={openHistory}
-            className="group/updated h-auto gap-1 p-0 text-sm font-normal text-muted-foreground tabular-nums hover:text-foreground hover:no-underline"
-          >
-            Revision {activeMeta.revision} · {activeMeta.updatedBy} · {activeMeta.updatedAt}
-            <span className="sr-only">. Show version history</span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-4 transition-[opacity,transform] duration-200 sm:opacity-0 sm:group-hover/updated:opacity-100 sm:group-focus-visible/updated:opacity-100"
-            />
-          </Button>
+          />
         }
       />
 
@@ -434,12 +424,31 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
             <FieldGroupForm
               groups={activeDefinition.groups}
               values={values[active]}
+              baselineValues={saved[active]}
               idPrefix={`section-${active}`}
-              onChange={(next) => setValues((current) => ({ ...current, [active]: next }))}
+              onChange={(next) => {
+                const key = active
+                inReviewEdit.intercept(
+                  key,
+                  sections[key]?.record.draft_state === "in_review",
+                  next,
+                  (value) => setValues((current) => ({ ...current, [key]: value })),
+                )
+              }}
             />
           </motion.div>
         </div>
       </div>
+
+      <InReviewEditDialog
+        open={inReviewEdit.open}
+        onOpenChange={(open) => {
+          if (!open) inReviewEdit.cancel()
+        }}
+        onContinue={inReviewEdit.continueEditing}
+      />
+
+      <UnsavedChangesGuard dirty={hasDirty} onSave={() => saveSection(active)} />
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="max-w-xl">

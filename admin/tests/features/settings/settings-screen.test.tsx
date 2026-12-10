@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const actions = vi.hoisted(() => ({ saveContentDraft: vi.fn() }))
 
 vi.mock("@/lib/actions/content", () => actions)
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+}))
 vi.mock("@/hooks/use-action-toast", () => ({
   useActionToast: () => ({
     track: vi.fn(),

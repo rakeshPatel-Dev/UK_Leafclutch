@@ -3,13 +3,17 @@
 import { LayoutGroup, motion } from "framer-motion"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Save, Undo2 } from "lucide-react"
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useRef, useState, type KeyboardEvent } from "react"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
+import { RevisionLine } from "@/components/shared/revision-line"
+import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
+import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { Button } from "@/components/ui/button"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useActionToast } from "@/hooks/use-action-toast"
+import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { saveContentDraft } from "@/lib/actions/content"
 import type { LoadedSingleton } from "@/lib/api/content"
@@ -81,6 +85,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const [values, setValues] = useState(() => splitByTab(settings.values))
   const [saved, setSaved] = useState(() => splitByTab(settings.values))
   const [pending, setPending] = useState(false)
+  const inReviewEdit = useInReviewEdit()
   const { trackResult } = useActionToast()
   const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
@@ -92,20 +97,8 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   }, {})
   const hasDirty = SETTINGS_TABS.some((tab) => dirty[tab.id])
 
-  useEffect(() => {
-    if (!hasDirty) return
-
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
-  }, [hasDirty])
-
-  async function save() {
-    if (pending) return
+  async function save(): Promise<boolean> {
+    if (pending) return false
 
     setPending(true)
 
@@ -124,8 +117,9 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
 
     setPending(false)
 
-    if (!result.ok) return
+    if (!result.ok) return false
 
+    inReviewEdit.reset()
     setFull(nextFull)
     setVersionId(result.data.draft_version_id)
     setMeta({
@@ -134,6 +128,8 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
       updatedAt: result.data.updatedAt,
     })
     setSaved((current) => ({ ...current, [active]: cloneValues(values[active]) }))
+
+    return true
   }
 
   function discard() {
@@ -185,16 +181,24 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
               <Undo2 aria-hidden="true" className="size-4" />
               Discard
             </Button>
-            <Button type="button" disabled={!dirty[active] || pending} onClick={save}>
+            <Button
+              type="button"
+              data-save-primary=""
+              aria-keyshortcuts="Control+S Meta+S"
+              disabled={!dirty[active] || pending}
+              onClick={save}
+            >
               <Save aria-hidden="true" className="size-4" />
               {pending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         }
         footer={
-          <p className="text-sm text-muted-foreground tabular-nums">
-            Revision {meta.revision} · {meta.updatedBy} · {meta.updatedAt}
-          </p>
+          <RevisionLine
+            revision={meta.revision}
+            updatedBy={meta.updatedBy}
+            updatedAt={meta.updatedAt}
+          />
         }
       />
 
@@ -276,8 +280,17 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
             <FieldGroupForm
               groups={activeTab.groups}
               values={values[active]}
+              baselineValues={saved[active]}
               idPrefix={`settings-${active}`}
-              onChange={(next) => setValues((current) => ({ ...current, [active]: next }))}
+              onChange={(next) => {
+                const tab = active
+                inReviewEdit.intercept(
+                  settings.record.id,
+                  settings.record.draft_state === "in_review",
+                  next,
+                  (value) => setValues((current) => ({ ...current, [tab]: value })),
+                )
+              }}
             />
           </motion.div>
 
@@ -295,7 +308,13 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
                   <Undo2 aria-hidden="true" className="size-4" />
                   Discard
                 </Button>
-                <Button type="button" disabled={pending} onClick={save}>
+                <Button
+                  type="button"
+                  data-save-primary=""
+                  aria-keyshortcuts="Control+S Meta+S"
+                  disabled={pending}
+                  onClick={save}
+                >
                   <Save aria-hidden="true" className="size-4" />
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
@@ -304,6 +323,16 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
           ) : null}
         </div>
       </div>
+
+      <InReviewEditDialog
+        open={inReviewEdit.open}
+        onOpenChange={(open) => {
+          if (!open) inReviewEdit.cancel()
+        }}
+        onContinue={inReviewEdit.continueEditing}
+      />
+
+      <UnsavedChangesGuard dirty={hasDirty} onSave={save} />
     </div>
   )
 }

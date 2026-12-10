@@ -32,12 +32,15 @@ vi.mock("@/components/shared/animated-list", () => ({
     items,
     getKey,
     children,
+    leading,
   }: {
     items: readonly unknown[]
     getKey: (item: unknown) => string
     children: (item: unknown) => React.ReactNode
+    leading?: React.ReactNode
   }) => (
     <ul>
+      {leading ? <li>{leading}</li> : null}
       {items.map((item) => (
         <li key={getKey(item)}>{children(item)}</li>
       ))}
@@ -109,12 +112,11 @@ describe("the media library", () => {
     expect(screen.getByText("Alt text needed before this image can be used.")).toBeInTheDocument()
   })
 
-  it("explains an empty library", () => {
+  it("offers the upload card in an empty library", () => {
     renderScreen([])
 
-    expect(
-      screen.getByText("No files yet. Upload the first image or document."),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Upload a file" })).toBeInTheDocument()
+    expect(screen.getByText("Drop a file here")).toBeInTheDocument()
   })
 
   it("selects a file and deletes it after confirmation", async () => {

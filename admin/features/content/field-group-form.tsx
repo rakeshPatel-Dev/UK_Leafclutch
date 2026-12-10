@@ -25,7 +25,6 @@ function isEmptyValue(value: FormValue | undefined): boolean {
   )
 }
 
-/** Compare one field between two versions; null means unchanged. */
 function diffState(
   current: FormValue | undefined,
   previous: FormValue | undefined,
@@ -36,24 +35,43 @@ function diffState(
   return "changed"
 }
 
-/** One card of grouped fields, used by every editor screen. */
+type FieldVisualState = "added" | "removed" | "changed" | "dirty" | null
+
+function getFieldVisualState({
+  current,
+  previous,
+  baseline,
+  isVersionView,
+}: {
+  current: FormValue | undefined
+  previous: FormValue | undefined
+  baseline: FormValue | undefined
+  isVersionView: boolean
+}): FieldVisualState {
+  if (isVersionView) return diffState(current, previous)
+  if (baseline === undefined) return null
+  return JSON.stringify(current ?? null) === JSON.stringify(baseline ?? null) ? null : "dirty"
+}
+
 export function FieldGroupForm({
   groups,
   values,
   idPrefix,
   onChange,
   previousValues,
+  baselineValues,
   embedded = false,
 }: {
   groups: readonly FieldGroup[]
   values: FormValues
   idPrefix: string
   onChange: (values: FormValues) => void
-  /** Set for a read-only version snapshot to tint added and removed fields. */
   previousValues?: FormValues
-  /** Size to content for use inside a sheet or dialog that already scrolls. */
+  baselineValues?: FormValues
   embedded?: boolean
 }) {
+  const isVersionView = Boolean(previousValues)
+
   return (
     <form
       className={cn(
@@ -86,24 +104,43 @@ export function FieldGroupForm({
             <div className={cn("grid min-w-0 gap-6", embedded && "mt-4 gap-5 @md:grid-cols-2")}>
               {group.fields.map((field) => {
                 const current = getFieldValue(values, field.name)
-                const previous = previousValues
-                  ? getFieldValue(previousValues, field.name)
+                const previous = isVersionView
+                  ? getFieldValue(previousValues!, field.name)
                   : undefined
-                const state = previousValues ? diffState(current, previous) : null
+                const baseline = baselineValues
+                  ? getFieldValue(baselineValues, field.name)
+                  : undefined
+
+                const visualState = getFieldVisualState({
+                  current,
+                  previous,
+                  baseline,
+                  isVersionView,
+                })
 
                 return (
                   <div
                     key={field.name}
                     className={cn(
-                      state ? "rounded-lg p-3 ring-1" : undefined,
-                      state === "added" || state === "changed"
-                        ? "bg-success/5 ring-success/25"
-                        : state === "removed"
-                          ? "bg-destructive/5 ring-destructive/25"
-                          : undefined,
+                      // Base: everything transitions, so saving (dirty → clean)
+                      // fades out instead of snapping.
+                      "relative rounded-lg transition-[background-color,box-shadow,padding] duration-300 ease-out",
+                      // Diff tints (version view).
+                      (visualState === "added" || visualState === "changed") &&
+                      "bg-success/5 ring-1 ring-success/25 p-3",
+                      visualState === "removed" &&
+                      "bg-destructive/5 ring-1 ring-destructive/25 p-3",
+                      // Dirty: soft tint + sliding left rail via ::before.
+                      visualState === "dirty" && "bg-warning/[0.06] pl-4 pr-3 py-2",
+                      // Rail is always present but scaled to 0 when not dirty,
+                      // so it animates in *and* out.
+                      "before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-warning before:origin-top before:transition-[transform,opacity] before:duration-300 before:ease-out",
+                      visualState === "dirty"
+                        ? "before:scale-y-100 before:opacity-100"
+                        : "before:scale-y-0 before:opacity-0",
                     )}
                   >
-                    {state === "changed" ? (
+                    {visualState === "changed" ? (
                       <p className="mb-2 flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
                         <span aria-hidden="true" className="font-mono leading-5 select-none">
                           −
@@ -113,13 +150,21 @@ export function FieldGroupForm({
                         </span>
                       </p>
                     ) : null}
+
                     <FieldRenderer
                       field={field}
-                      value={state === "removed" ? previous : current}
+                      value={visualState === "removed" ? previous : current}
                       idPrefix={idPrefix}
                       onChange={(next) => onChange(setFieldValue(values, field.name, next))}
                     />
-                    {state === "added" ? (
+
+                    {visualState === "dirty" ? (
+                      <p className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-warning animate-in fade-in-0 slide-in-from-top-1 duration-300">
+                        Unsaved
+                      </p>
+                    ) : null}
+
+                    {visualState === "added" ? (
                       <p className="mt-2 flex items-center gap-2 text-sm font-medium text-success">
                         <span aria-hidden="true" className="font-mono select-none">
                           +
@@ -127,7 +172,8 @@ export function FieldGroupForm({
                         Added in this version
                       </p>
                     ) : null}
-                    {state === "removed" ? (
+
+                    {visualState === "removed" ? (
                       <p className="mt-2 flex items-center gap-2 text-sm font-medium text-destructive">
                         <span aria-hidden="true" className="font-mono select-none">
                           −
@@ -135,7 +181,8 @@ export function FieldGroupForm({
                         Removed in this version
                       </p>
                     ) : null}
-                    {state === "changed" ? (
+
+                    {visualState === "changed" ? (
                       <p className="mt-2 flex items-center gap-2 text-sm font-medium text-success">
                         <span aria-hidden="true" className="font-mono select-none">
                           +

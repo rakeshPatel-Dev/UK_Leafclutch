@@ -1,8 +1,8 @@
 "use client"
 
-import { ExternalLink, Save, Trash2, Undo2, Upload, X } from "lucide-react"
+import { Check, ExternalLink, Save, Trash2, Undo2, Upload, X } from "lucide-react"
 import NextImage from "next/image"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type DragEvent } from "react"
 import filePlaceholder from "@/components/icons/file_placeholder.webp"
 import imagePlaceholder from "@/components/icons/image_placeholder.webp"
 import { useSession } from "@/components/providers/session-provider"
@@ -114,6 +114,14 @@ const TYPE_FILTERS = [
   { value: "documents", label: "Documents" },
 ] as const
 
+const ACCEPTED_MEDIA_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "application/pdf",
+]
+
 export function MediaScreen({
   initialRecords,
   initialCursor,
@@ -141,6 +149,7 @@ export function MediaScreen({
   const { track, trackResult } = useActionToast()
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [uploadAlt, setUploadAlt] = useState("")
+  const [dragging, setDragging] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
@@ -444,6 +453,88 @@ export function MediaScreen({
     }
   }
 
+  function selectFile(file: File) {
+    setLoadError(null)
+    setPendingFile(file)
+    setUploadAlt("")
+  }
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    setDragging(false)
+    if (pending) return
+
+    const file = event.dataTransfer.files?.[0]
+    if (!file) return
+    if (!ACCEPTED_MEDIA_TYPES.includes(file.type)) {
+      setLoadError("Only JPEG, PNG, WebP, AVIF images and PDFs can be uploaded.")
+      return
+    }
+
+    selectFile(file)
+  }
+
+  const uploadCard = (
+    <button
+      type="button"
+      disabled={pending}
+      aria-label="Upload a file"
+      onClick={() => inputRef.current?.click()}
+      onDragEnter={(event) => {
+        event.preventDefault()
+        if (!pending) setDragging(true)
+      }}
+      onDragOver={(event) => {
+        event.preventDefault()
+        if (!pending) setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={handleDrop}
+      className={cn(
+        "group/upload relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-2xl bg-card text-left shadow-card transition-[box-shadow,opacity] duration-200 outline-none hover:shadow-raised focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60",
+        dragging ? "ring-2 ring-primary/60" : "ring-1 ring-border/60",
+      )}
+    >
+      <span
+        className={cn(
+          "relative flex aspect-[16/10] flex-col items-center justify-center gap-2.5 overflow-hidden border-b border-dashed transition-colors",
+          dragging
+            ? "border-primary/40 bg-primary/[0.06]"
+            : "border-border/70 bg-linear-to-br from-primary/[0.05] via-muted/10 to-transparent",
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -right-10 size-32 rounded-full bg-primary/10 blur-2xl"
+        />
+        <span
+          className={cn(
+            "relative flex size-12 items-center justify-center rounded-2xl bg-card shadow-sm ring-1 transition-colors",
+            dragging
+              ? "text-primary ring-primary/40"
+              : "text-muted-foreground ring-border/60 group-hover/upload:text-primary group-hover/upload:ring-primary/30",
+          )}
+        >
+          <Upload aria-hidden="true" className="size-5" />
+        </span>
+        <span className="relative text-sm font-medium text-muted-foreground">
+          {dragging ? "Release to upload" : "Drop a file here"}
+        </span>
+      </span>
+      <span className="flex flex-col gap-1.5 p-4">
+        <span className="text-[15px] font-medium">Upload a file</span>
+        <span className="text-sm text-pretty text-muted-foreground">
+          Click to browse, or drag and drop.
+        </span>
+        <span className="line-clamp-1 text-sm text-muted-foreground">
+          JPEG, PNG, WebP, AVIF or PDF
+        </span>
+      </span>
+    </button>
+  )
+
   return (
     <div className="mx-auto flex w-full flex-col">
       <PageHeader
@@ -455,14 +546,11 @@ export function MediaScreen({
               ref={inputRef}
               type="file"
               className="sr-only"
-              accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+              accept={ACCEPTED_MEDIA_TYPES.join(",")}
               aria-label="Upload media"
               onChange={(event) => {
                 const file = event.target.files?.[0]
-                if (file) {
-                  setPendingFile(file)
-                  setUploadAlt("")
-                }
+                if (file) selectFile(file)
                 event.target.value = ""
               }}
             />
@@ -566,31 +654,27 @@ export function MediaScreen({
         </div>
       ) : null}
 
-      {visible.length === 0 ? (
+      {visible.length === 0 && hasFilters ? (
         <div className="mt-8 rounded-2xl border border-dashed px-6 py-10 text-center">
           <p className="text-sm text-pretty text-muted-foreground">
-            {hasFilters
-              ? "No files match that search and filter."
-              : "No files yet. Upload the first image or document."}
+            No files match that search and filter.
           </p>
-          {hasFilters ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-4"
-              onClick={() => {
-                if (searchTimer.current) window.clearTimeout(searchTimer.current)
-                setQuery("")
-                setVisibility("all")
-                setType("all")
-                void reload({ q: "", visibility: "all" })
-              }}
-            >
-              <X aria-hidden="true" className="size-4" />
-              Clear search and filter
-            </Button>
-          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => {
+              if (searchTimer.current) window.clearTimeout(searchTimer.current)
+              setQuery("")
+              setVisibility("all")
+              setType("all")
+              void reload({ q: "", visibility: "all" })
+            }}
+          >
+            <X aria-hidden="true" className="size-4" />
+            Clear search and filter
+          </Button>
         </div>
       ) : (
         <>
@@ -602,6 +686,7 @@ export function MediaScreen({
               items={visible}
               getKey={(record) => record.id}
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+              leading={uploadCard}
             >
               {(record) => {
                 const entry = values[record.id]
@@ -613,22 +698,21 @@ export function MediaScreen({
                 return (
                   <div key={record.id} className="group/card relative">
                     {isAdmin ? (
-                      <label
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={selected}
+                        aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
+                        onClick={() => toggleSelected(record.id)}
                         className={cn(
-                          "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full bg-card/90 shadow-sm ring-1 ring-border/60 transition-opacity focus-within:opacity-100 lg:focus-within:opacity-100",
+                          "absolute top-3 left-3 z-20 grid size-7 cursor-pointer place-items-center rounded-full shadow-sm ring-1 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
                           selected
-                            ? "opacity-100"
-                            : "opacity-100 lg:opacity-0 lg:group-hover/card:opacity-100",
+                            ? "bg-primary text-primary-foreground opacity-100 ring-primary"
+                            : "bg-card/90 text-transparent opacity-100 ring-border/60 hover:text-muted-foreground hover:ring-primary/40 lg:opacity-0 lg:group-hover/card:opacity-100 lg:focus-visible:opacity-100",
                         )}
                       >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          aria-label={`Select ${asString(entry?.original_filename) || "file"}`}
-                          onChange={() => toggleSelected(record.id)}
-                          className="size-4 accent-primary"
-                        />
-                      </label>
+                        <Check aria-hidden="true" className="size-4" />
+                      </button>
                     ) : null}
                     <button
                       type="button"
@@ -770,6 +854,7 @@ export function MediaScreen({
                   <FieldGroupForm
                     groups={MEDIA_FIELDS}
                     values={activeValues}
+                    baselineValues={saved[active.id]}
                     embedded
                     idPrefix={`media-${active.id}`}
                     onChange={(next) => setValues((current) => ({ ...current, [active.id]: next }))}
@@ -822,7 +907,13 @@ export function MediaScreen({
                   <Undo2 aria-hidden="true" className="size-4" />
                   Discard
                 </Button>
-                <Button type="button" disabled={!dirty || pending} onClick={save}>
+                <Button
+                  type="button"
+                  data-save-primary=""
+                  aria-keyshortcuts="Control+S Meta+S"
+                  disabled={!dirty || pending}
+                  onClick={save}
+                >
                   <Save aria-hidden="true" className="size-4" />
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
