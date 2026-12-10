@@ -1,26 +1,26 @@
 # Admin Panel - Test Plan
 
-Status as of 9 December 2026. This document lists the tests the admin panel needs, what each one
+Status as of 10 December 2026. This document lists the tests the admin panel needs, what each one
 proves and why it is worth writing. It is the record for the work; the suites themselves live under
 `tests/`.
 
 ## Current coverage
 
 Vitest (jsdom) plus Testing Library runs the unit and component suites; Playwright runs the end-to-end
-journeys. The test toolchain is installed in full; `e2e/` (Next's `testDir` is `./e2e`) holds no
-specs yet.
+journeys. The test toolchain is installed in full; `e2e/` (Next's `testDir` is `./e2e`) holds five
+stub-backed journeys.
 
 | Suite | Files | Tests |
 | --- | --- | --- |
 | `tests/security/` (A-1…A-13 regressions) | 13 | 86 |
 | `tests/lib/` (logic and transport) | 15 | - |
-| `tests/features/` (component behaviour) | 28 | - |
+| `tests/features/` (component behaviour) | 30 | - |
 | `tests/components/` (shared UI) | 9 | - |
 | `tests/config/` (navigation and search) | 2 | - |
 | `tests/app/` (route handlers) | 6 | - |
 | `e2e/` (journeys) | 5 | 23 |
 
-581 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
+603 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
 
 `npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
 yet — see defect A-15 in `SECURITY_REVIEW.MD`.
