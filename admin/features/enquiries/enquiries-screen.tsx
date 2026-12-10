@@ -39,6 +39,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Chip } from "@/components/shared/chip"
 import { DatePicker } from "@/components/shared/date-picker"
+import { DateRangePicker } from "@/components/shared/date-range-picker"
 import {
   DetailHeader,
   DetailRow,
@@ -46,6 +47,7 @@ import {
   DetailSection,
   DetailWell,
 } from "@/components/shared/detail-panel"
+import { DirtyField } from "@/components/shared/dirty-field"
 import { EmptyState } from "@/components/shared/empty-state"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { PageHeader } from "@/components/shared/page-header"
@@ -72,7 +74,7 @@ import { unwrapResult } from "@/lib/actions/result"
 import { queryKeys } from "@/lib/api/query-keys"
 import type { EnquiryDetail, EnquiryStatus } from "@/lib/api/types"
 import type { Tone } from "@/lib/tone"
-import { toneText } from "@/lib/tone"
+import { toneText, toneWash } from "@/lib/tone"
 import { formatDateTime, formatUpdated, timeOptions } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -133,7 +135,7 @@ function EnquiryCardBody({
     <button
       type="button"
       onClick={onOpen}
-      className="block w-full cursor-pointer p-4 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+      className="relative block w-full cursor-pointer border border-border p-4 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
     >
       <span className={cn("flex items-start gap-3", !overlay && "pr-20")}>
         <PersonAvatar name={record.name} size="lg" className="mt-0.5" />
@@ -217,6 +219,13 @@ function EnquiryCard({
         }}
         className="group/card relative overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/60 transition-shadow hover:shadow-card"
       >
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b to-transparent",
+            toneWash[STATUS_TONES[record.status]],
+          )}
+        />
         <EnquiryCardBody record={record} onOpen={() => onOpen(record.id)} />
 
         <div className="absolute top-2 right-2 flex items-center gap-0.5">
@@ -423,6 +432,8 @@ export function EnquiriesScreen({
     Boolean(active) &&
     (draft?.status !== savedDraft?.status ||
       draft?.first_replied_at !== savedDraft?.first_replied_at)
+  const statusDirty = Boolean(active) && draft?.status !== savedDraft?.status
+  const repliedDirty = Boolean(active) && draft?.first_replied_at !== savedDraft?.first_replied_at
   const dragging = records.find((record) => record.id === draggingId)
   const filtersActive = query.trim().length > 0 || fromDate.length > 0 || toDate.length > 0
 
@@ -435,14 +446,10 @@ export function EnquiriesScreen({
     }, 250)
   }
 
-  function changeFromDate(value: string) {
-    setFromDate(value)
-    setFilters({ q: query, from: value, to: toDate })
-  }
-
-  function changeToDate(value: string) {
-    setToDate(value)
-    setFilters({ q: query, from: fromDate, to: value })
+  function changeDateRange(next: { from: string; to: string }) {
+    setFromDate(next.from)
+    setToDate(next.to)
+    setFilters({ q: query, from: next.from, to: next.to })
   }
 
   function open(id: string) {
@@ -684,21 +691,13 @@ export function EnquiriesScreen({
           className="max-w-xs min-w-0"
           onChange={changeQuery}
         />
-        <DatePicker
-          value={fromDate}
-          max={toDate || undefined}
-          aria-label="Received from"
-          title="Received from"
-          className="w-[150px]"
-          onChange={changeFromDate}
-        />
-        <DatePicker
-          value={toDate}
-          min={fromDate || undefined}
-          aria-label="Received to"
-          title="Received to"
-          className="w-[150px]"
-          onChange={changeToDate}
+        <DateRangePicker
+          value={{ from: fromDate, to: toDate }}
+          onChange={changeDateRange}
+          placeholder="Received between"
+          aria-label="Filter by received date"
+          title="Filter by received date"
+          className="w-[240px]"
         />
         {filtersActive ? (
           <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
@@ -843,74 +842,81 @@ export function EnquiriesScreen({
 
                 <DetailSection title="Triage">
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-1.5 text-sm font-medium">
-                      <span id="enquiry-status-label">Status</span>
-                      <Select
-                        value={draft.status}
-                        onValueChange={(next) => {
-                          if (!next) return
-
-                          setDrafts((current) => ({
-                            ...current,
-                            [active.id]: { ...draft, status: next },
-                          }))
-                        }}
-                      >
-                        <SelectTrigger aria-labelledby="enquiry-status-label" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUSES.map((status) => (
-                            <SelectItem key={status} value={status}>
-                              {status}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid gap-1.5 text-sm font-medium">
-                      <span id="enquiry-replied-label">First replied</span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <DatePicker
-                          aria-labelledby="enquiry-replied-label"
-                          className="min-w-0 flex-1"
-                          value={repliedDate}
-                          onChange={(date) => {
-                            setDrafts((current) => ({
-                              ...current,
-                              [active.id]: {
-                                ...draft,
-                                first_replied_at: date ? `${date}T${repliedTime || "09:00"}` : "",
-                              },
-                            }))
-                          }}
-                        />
+                    <DirtyField dirty={statusDirty}>
+                      <div className="grid gap-1.5 text-sm font-medium">
+                        <span id="enquiry-status-label">Status</span>
                         <Select
-                          items={timeOptions(repliedTime)}
-                          value={repliedTime || null}
-                          disabled={!repliedDate}
+                          value={draft.status}
                           onValueChange={(next) => {
                             if (!next) return
 
                             setDrafts((current) => ({
                               ...current,
-                              [active.id]: { ...draft, first_replied_at: `${repliedDate}T${next}` },
+                              [active.id]: { ...draft, status: next },
                             }))
                           }}
                         >
-                          <SelectTrigger aria-label="First replied time" className="w-28">
-                            <SelectValue placeholder="Time" />
+                          <SelectTrigger aria-labelledby="enquiry-status-label" className="w-full">
+                            <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {timeOptions(repliedTime).map((option) => (
-                              <SelectItem key={option.value} value={option.value}>
-                                {option.label}
+                            {STATUSES.map((status) => (
+                              <SelectItem key={status} value={status}>
+                                {status}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </div>
-                    </div>
+                    </DirtyField>
+                    <DirtyField dirty={repliedDirty}>
+                      <div className="grid gap-1.5 text-sm font-medium">
+                        <span id="enquiry-replied-label">First replied</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DatePicker
+                            aria-labelledby="enquiry-replied-label"
+                            className="min-w-0 flex-1"
+                            value={repliedDate}
+                            onChange={(date) => {
+                              setDrafts((current) => ({
+                                ...current,
+                                [active.id]: {
+                                  ...draft,
+                                  first_replied_at: date ? `${date}T${repliedTime || "09:00"}` : "",
+                                },
+                              }))
+                            }}
+                          />
+                          <Select
+                            items={timeOptions(repliedTime)}
+                            value={repliedTime || null}
+                            disabled={!repliedDate}
+                            onValueChange={(next) => {
+                              if (!next) return
+
+                              setDrafts((current) => ({
+                                ...current,
+                                [active.id]: {
+                                  ...draft,
+                                  first_replied_at: `${repliedDate}T${next}`,
+                                },
+                              }))
+                            }}
+                          >
+                            <SelectTrigger aria-label="First replied time" className="w-28">
+                              <SelectValue placeholder="Time" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {timeOptions(repliedTime).map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </DirtyField>
                   </div>
                 </DetailSection>
 
@@ -982,7 +988,13 @@ export function EnquiriesScreen({
                       <Undo2 aria-hidden="true" className="size-4" />
                       Discard
                     </Button>
-                    <Button type="button" disabled={!dirty || pending} onClick={save}>
+                    <Button
+                      type="button"
+                      data-save-primary=""
+                      aria-keyshortcuts="Control+S Meta+S"
+                      disabled={!dirty || pending}
+                      onClick={save}
+                    >
                       <Save aria-hidden="true" className="size-4" />
                       {pending ? "Saving…" : "Save changes"}
                     </Button>
