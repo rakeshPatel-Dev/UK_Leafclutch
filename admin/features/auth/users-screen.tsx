@@ -9,6 +9,7 @@ import {
   Send,
   ShieldOff,
   UserPlus,
+  UserRoundCheck,
   UserRoundX,
   X,
   Save,
@@ -18,6 +19,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useEffect, useState } from "react"
 import { Chip } from "@/components/shared/chip"
+import { DataTable } from "@/components/shared/data-table"
 import {
   DetailHeader,
   DetailRow,
@@ -28,6 +30,7 @@ import { useSession } from "@/components/providers/session-provider"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { PersonAvatar } from "@/components/shared/person-avatar"
+import { RowAction } from "@/components/shared/row-action"
 import { SearchInput } from "@/components/shared/search-input"
 import { ViewTabs } from "@/components/shared/view-tabs"
 import { Button } from "@/components/ui/button"
@@ -40,14 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetFooter } from "@/components/ui/sheet"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { INVITE_FIELDS, USER_FIELDS } from "@/config/user-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useActionToast } from "@/hooks/use-action-toast"
@@ -103,6 +99,7 @@ export function UsersScreen({
   const [pending, setPending] = useState(false)
   const { trackResult } = useActionToast()
   const [confirmSecurity, setConfirmSecurity] = useState<"password" | "mfa" | null>(null)
+  const [securityTarget, setSecurityTarget] = useState<AdminUser | null>(null)
   const [confirmInvite, setConfirmInvite] = useState<{
     action: "resend" | "revoke"
     invite: AdminInvite
@@ -111,6 +108,7 @@ export function UsersScreen({
   const { id: sessionId } = useSession()
 
   const active = staff.find((record) => record.id === activeId)
+  const securityUser = securityTarget ?? active
   const values = active ? drafts[active.id] : {}
   const dirty = Boolean(active) && !isSameValues(values, saved[active?.id ?? ""])
   const search = query.trim().toLowerCase()
@@ -180,33 +178,64 @@ export function UsersScreen({
     setDrafts((current) => ({ ...current, [active.id]: cloneValues(saved[active.id]) }))
   }
 
+  async function toggleDisabled(record: AdminUser) {
+    if (pending) return
+
+    const next = !asBoolean(drafts[record.id]?.disabled)
+    setPending(true)
+
+    const result = await trackResult(
+      saveUser({ id: record.id, patch: { disabled: next }, path: "/users" }),
+      {
+        pending: next ? `Disabling ${record.name}…` : `Enabling ${record.name}…`,
+        success: next ? `${record.name} disabled` : `${record.name} enabled`,
+      },
+    )
+
+    setPending(false)
+
+    if (!result.ok) return
+
+    setStaff((current) => current.map((item) => (item.id === result.data.id ? result.data : item)))
+    setDrafts((current) => ({
+      ...current,
+      [record.id]: { ...current[record.id], disabled: next },
+    }))
+    setSaved((current) => ({
+      ...current,
+      [record.id]: { ...current[record.id], disabled: next },
+    }))
+  }
+
   async function runSecurity() {
-    if (!active || !confirmSecurity || pending) return
+    const user = securityTarget ?? active
+    if (!user || !confirmSecurity || pending) return
 
     const kind = confirmSecurity
     setPending(true)
 
     const result = await trackResult(
       kind === "password"
-        ? resetUserPasswordAction({ id: active.id, path: "/users" })
-        : resetUserMfaAction({ id: active.id, path: "/users" }),
+        ? resetUserPasswordAction({ id: user.id, path: "/users" })
+        : resetUserMfaAction({ id: user.id, path: "/users" }),
       {
         pending: kind === "password" ? "Sending reset link…" : "Resetting two-step verification…",
         success:
           kind === "password"
-            ? `A password reset link was sent to ${active.email}.`
-            : `${active.name} will enrol a new authenticator at their next sign-in.`,
+            ? `A password reset link was sent to ${user.email}.`
+            : `${user.name} will enrol a new authenticator at their next sign-in.`,
       },
     )
 
     setPending(false)
     setConfirmSecurity(null)
+    setSecurityTarget(null)
 
     if (!result.ok || kind === "password") return
 
     setStaff((current) =>
       current.map((record) =>
-        record.id === active.id ? { ...record, mfa_enrolled_at: null } : record,
+        record.id === user.id ? { ...record, mfa_enrolled_at: null } : record,
       ),
     )
   }
@@ -288,6 +317,8 @@ export function UsersScreen({
         actions={
           <Button
             type="button"
+            data-new-record=""
+            aria-keyshortcuts="Shift+N"
             onClick={() => {
               setInviteDraft({ name: "", email: "", role: "Editor" })
               setInviteOpen(true)
@@ -349,122 +380,147 @@ export function UsersScreen({
               }
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl bg-card shadow-card">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[280px]">Staff</TableHead>
-                    <TableHead className="w-[120px]">Role</TableHead>
-                    <TableHead className="w-[130px]">MFA</TableHead>
-                    <TableHead className="w-[150px]">Added</TableHead>
-                    <TableHead className="w-[130px]">Status</TableHead>
-                    <TableHead className="w-20" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {visibleStaff.map((record) => {
-                      const draft = drafts[record.id]
-                      const disabled = asBoolean(draft?.disabled)
-                      const role = asString(draft?.role, record.role)
+            <DataTable>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[280px]">Staff</TableHead>
+                  <TableHead className="w-[120px]">Role</TableHead>
+                  <TableHead className="w-[130px]">MFA</TableHead>
+                  <TableHead className="w-[150px]">Added</TableHead>
+                  <TableHead className="w-[130px]">Status</TableHead>
+                  <TableHead className="w-[190px] text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <AnimatePresence initial={false} mode="popLayout">
+                  {visibleStaff.map((record) => {
+                    const draft = drafts[record.id]
+                    const disabled = asBoolean(draft?.disabled)
+                    const role = asString(draft?.role, record.role)
 
-                      return (
-                        <motion.tr
-                          key={record.id}
-                          layout={!reduceMotion}
-                          initial={reduceMotion ? false : { opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-                          transition={{
-                            duration: reduceMotion ? 0.12 : 0.2,
-                            ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
-                          }}
-                          className="cursor-pointer border-b border-border/70 transition-colors hover:bg-muted/40"
-                          onClick={() => select(record.id)}
-                        >
-                          <TableCell>
-                            <span className="flex items-center gap-3">
-                              <PersonAvatar name={record.name} size="sm" />
-                              <span className="min-w-0">
-                                <span className="block truncate text-[15px] font-medium">
-                                  {record.name}
-                                  {record.id === sessionId ? (
-                                    <span className="ml-2 text-sm font-normal text-muted-foreground">
-                                      You
-                                    </span>
-                                  ) : null}
-                                </span>
-                                <span className="block truncate text-sm text-muted-foreground">
-                                  {record.email}
-                                </span>
+                    return (
+                      <motion.tr
+                        key={record.id}
+                        layout={!reduceMotion}
+                        initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                        transition={{
+                          duration: reduceMotion ? 0.12 : 0.2,
+                          ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
+                        }}
+                        className="cursor-pointer border-b border-border/70 transition-colors hover:bg-muted/40"
+                        onClick={() => select(record.id)}
+                      >
+                        <TableCell>
+                          <span className="flex items-center gap-3">
+                            <PersonAvatar name={record.name} size="sm" />
+                            <span className="min-w-0">
+                              <span className="block truncate text-[15px] font-medium">
+                                {record.name}
+                                {record.id === sessionId ? (
+                                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                                    You
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="block truncate text-sm text-muted-foreground">
+                                {record.email}
                               </span>
                             </span>
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              className={
-                                role === "Admin"
-                                  ? "border-primary/20 bg-primary/10 text-primary"
-                                  : "border-border bg-muted text-muted-foreground"
-                              }
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            className={
+                              role === "Admin"
+                                ? "border-primary/20 bg-primary/10 text-primary"
+                                : "border-border bg-muted text-muted-foreground"
+                            }
+                          >
+                            {role}
+                          </Chip>
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            className={
+                              record.mfa_enrolled_at
+                                ? "border-success/20 bg-success/10 text-success"
+                                : "border-warning/20 bg-warning/10 text-warning"
+                            }
+                          >
+                            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                            {record.mfa_enrolled_at ? "Enrolled" : "Not enrolled"}
+                          </Chip>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground tabular-nums">
+                          {formatDate(record.created_at)}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            className={
+                              disabled
+                                ? "border-destructive/20 bg-destructive/10 text-destructive"
+                                : "border-success/20 bg-success/10 text-success"
+                            }
+                          >
+                            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                            {disabled ? "Disabled" : "Active"}
+                          </Chip>
+                        </TableCell>
+                        <TableCell>
+                          <span className="flex items-center justify-end gap-0.5">
+                            <RowAction
+                              label={disabled ? "Enable" : "Disable"}
+                              tone={disabled ? "success" : "danger"}
+                              disabled={record.id === sessionId || pending}
+                              onSelect={() => toggleDisabled(record)}
                             >
-                              {role}
-                            </Chip>
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              className={
-                                record.mfa_enrolled_at
-                                  ? "border-success/20 bg-success/10 text-success"
-                                  : "border-warning/20 bg-warning/10 text-warning"
-                              }
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 rounded-full bg-current"
-                              />
-                              {record.mfa_enrolled_at ? "Enrolled" : "Not enrolled"}
-                            </Chip>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground tabular-nums">
-                            {formatDate(record.created_at)}
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              className={
-                                disabled
-                                  ? "border-destructive/20 bg-destructive/10 text-destructive"
-                                  : "border-success/20 bg-success/10 text-success"
-                              }
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 rounded-full bg-current"
-                              />
-                              {disabled ? "Disabled" : "Active"}
-                            </Chip>
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                select(record.id)
+                              {disabled ? (
+                                <UserRoundCheck aria-hidden="true" className="size-4" />
+                              ) : (
+                                <UserRoundX aria-hidden="true" className="size-4" />
+                              )}
+                            </RowAction>
+                            <RowAction
+                              label="Send password reset"
+                              tone="warning"
+                              disabled={pending}
+                              onSelect={() => {
+                                setSecurityTarget(record)
+                                setConfirmSecurity("password")
                               }}
                             >
+                              <KeyRound aria-hidden="true" className="size-4" />
+                            </RowAction>
+                            <RowAction
+                              label={
+                                record.mfa_enrolled_at ? "Reset MFA" : "No authenticator enrolled"
+                              }
+                              tone="warning"
+                              disabled={pending || !record.mfa_enrolled_at}
+                              onSelect={() => {
+                                setSecurityTarget(record)
+                                setConfirmSecurity("mfa")
+                              }}
+                            >
+                              <ShieldOff aria-hidden="true" className="size-4" />
+                            </RowAction>
+                            <RowAction
+                              label="Open"
+                              tone="neutral"
+                              onSelect={() => select(record.id)}
+                            >
                               <ArrowRight aria-hidden="true" className="size-4" />
-                              Open
-                            </Button>
-                          </TableCell>
-                        </motion.tr>
-                      )
-                    })}
-                  </AnimatePresence>
-                </TableBody>
-              </Table>
-            </div>
+                            </RowAction>
+                          </span>
+                        </TableCell>
+                      </motion.tr>
+                    )
+                  })}
+                </AnimatePresence>
+              </TableBody>
+            </DataTable>
           )}
         </div>
 
@@ -487,7 +543,12 @@ export function UsersScreen({
               }
               action={
                 invites.length === 0 ? (
-                  <Button type="button" onClick={() => setInviteOpen(true)}>
+                  <Button
+                    type="button"
+                    data-new-record=""
+                    aria-keyshortcuts="Shift+N"
+                    onClick={() => setInviteOpen(true)}
+                  >
                     <Plus aria-hidden="true" className="size-4" />
                     New invite
                   </Button>
@@ -500,87 +561,85 @@ export function UsersScreen({
               }
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl bg-card shadow-card">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[280px]">Invitee</TableHead>
-                    <TableHead className="w-[120px]">Role</TableHead>
-                    <TableHead className="w-[150px]">Invited</TableHead>
-                    <TableHead className="w-[150px]">Expires</TableHead>
-                    <TableHead className="w-[180px]" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {visibleInvites.map((invite) => (
-                      <motion.tr
-                        key={invite.id}
-                        layout={!reduceMotion}
-                        initial={reduceMotion ? false : { opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-                        transition={{
-                          duration: reduceMotion ? 0.12 : 0.2,
-                          ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
-                        }}
-                        className="border-b border-border/70 transition-colors hover:bg-muted/40"
-                      >
-                        <TableCell>
-                          <span className="block truncate text-[15px] font-medium">
-                            {invite.name}
-                          </span>
-                          <span className="block truncate text-sm text-muted-foreground">
-                            {invite.email}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            className={
-                              invite.role === "Admin"
-                                ? "border-primary/20 bg-primary/10 text-primary"
-                                : "border-border bg-muted text-muted-foreground"
-                            }
+            <DataTable>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[280px]">Invitee</TableHead>
+                  <TableHead className="w-[120px]">Role</TableHead>
+                  <TableHead className="w-[150px]">Invited</TableHead>
+                  <TableHead className="w-[150px]">Expires</TableHead>
+                  <TableHead className="w-[180px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <AnimatePresence initial={false} mode="popLayout">
+                  {visibleInvites.map((invite) => (
+                    <motion.tr
+                      key={invite.id}
+                      layout={!reduceMotion}
+                      initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{
+                        duration: reduceMotion ? 0.12 : 0.2,
+                        ease: reduceMotion ? "easeOut" : [0.16, 1, 0.3, 1],
+                      }}
+                      className="border-b border-border/70 transition-colors hover:bg-muted/40"
+                    >
+                      <TableCell>
+                        <span className="block truncate text-[15px] font-medium">
+                          {invite.name}
+                        </span>
+                        <span className="block truncate text-sm text-muted-foreground">
+                          {invite.email}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          className={
+                            invite.role === "Admin"
+                              ? "border-primary/20 bg-primary/10 text-primary"
+                              : "border-border bg-muted text-muted-foreground"
+                          }
+                        >
+                          {invite.role}
+                        </Chip>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">
+                        {formatDate(invite.created_at)}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">
+                        {formatDate(invite.expires_at)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setConfirmInvite({ action: "resend", invite })}
                           >
-                            {invite.role}
-                          </Chip>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground tabular-nums">
-                          {formatDate(invite.created_at)}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground tabular-nums">
-                          {formatDate(invite.expires_at)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => setConfirmInvite({ action: "resend", invite })}
-                            >
-                              <Send aria-hidden="true" className="size-4" />
-                              Resend
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => setConfirmInvite({ action: "revoke", invite })}
-                            >
-                              <UserRoundX aria-hidden="true" className="size-4" />
-                              Revoke
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </motion.tr>
-                    ))}
-                  </AnimatePresence>
-                </TableBody>
-              </Table>
-            </div>
+                            <Send aria-hidden="true" className="size-4" />
+                            Resend
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setConfirmInvite({ action: "revoke", invite })}
+                          >
+                            <UserRoundX aria-hidden="true" className="size-4" />
+                            Revoke
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </motion.tr>
+                  ))}
+                </AnimatePresence>
+              </TableBody>
+            </DataTable>
           )}
         </div>
       </motion.div>
@@ -622,6 +681,7 @@ export function UsersScreen({
                     <FieldGroupForm
                       groups={USER_FIELDS}
                       values={values}
+                      baselineValues={saved[active.id]}
                       embedded
                       idPrefix={`staff-${active.id}`}
                       onChange={(next) =>
@@ -652,7 +712,10 @@ export function UsersScreen({
                       type="button"
                       variant="outline"
                       disabled={pending}
-                      onClick={() => setConfirmSecurity("password")}
+                      onClick={() => {
+                        setSecurityTarget(null)
+                        setConfirmSecurity("password")
+                      }}
                     >
                       <KeyRound aria-hidden="true" className="size-4" />
                       Send password reset
@@ -662,7 +725,10 @@ export function UsersScreen({
                       variant="outline"
                       disabled={pending || !active.mfa_enrolled_at}
                       title={active.mfa_enrolled_at ? undefined : "No authenticator enrolled"}
-                      onClick={() => setConfirmSecurity("mfa")}
+                      onClick={() => {
+                        setSecurityTarget(null)
+                        setConfirmSecurity("mfa")
+                      }}
                     >
                       <ShieldOff aria-hidden="true" className="size-4" />
                       Reset MFA
@@ -683,7 +749,13 @@ export function UsersScreen({
                       <Undo2 aria-hidden="true" className="size-4" />
                       Discard
                     </Button>
-                    <Button type="button" disabled={!dirty || pending} onClick={save}>
+                    <Button
+                      type="button"
+                      data-save-primary=""
+                      aria-keyshortcuts="Control+S Meta+S"
+                      disabled={!dirty || pending}
+                      onClick={save}
+                    >
                       <Save aria-hidden="true" className="size-4" />
                       {pending ? "Saving…" : "Save changes"}
                     </Button>
@@ -734,7 +806,10 @@ export function UsersScreen({
       <Dialog
         open={confirmSecurity !== null}
         onOpenChange={(next) => {
-          if (!next) setConfirmSecurity(null)
+          if (!next) {
+            setConfirmSecurity(null)
+            setSecurityTarget(null)
+          }
         }}
       >
         <DialogContent className="max-w-md">
@@ -746,8 +821,8 @@ export function UsersScreen({
             </DialogTitle>
             <DialogDescription>
               {confirmSecurity === "password"
-                ? `A recovery link goes to ${active?.email ?? "this staff member"}. They choose the new password themselves.`
-                : `${active?.name ?? "This staff member"} loses their current authenticator and enrols a new one at next sign-in.`}
+                ? `A recovery link goes to ${securityUser?.email ?? "this staff member"}. They choose the new password themselves.`
+                : `${securityUser?.name ?? "This staff member"} loses their current authenticator and enrols a new one at next sign-in.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

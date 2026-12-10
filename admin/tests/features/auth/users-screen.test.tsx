@@ -110,6 +110,29 @@ describe("the staff view", () => {
     expect(search).toHaveValue("")
     expect(screen.getByText("sandesh@leafclutch.co.uk")).toBeInTheDocument()
   })
+
+  it("disables a colleague from the row action", async () => {
+    actions.saveUser.mockResolvedValue({
+      ok: true,
+      data: user({
+        id: "u2",
+        name: "Prince Shrestha",
+        role: "Editor",
+        disabled_at: "2026-12-09T10:00:00Z",
+      }),
+    })
+    renders([user({ id: "u2", name: "Prince Shrestha", role: "Editor" })])
+
+    await userEvent.click(screen.getByRole("button", { name: "Disable" }))
+
+    await waitFor(() =>
+      expect(actions.saveUser).toHaveBeenCalledWith({
+        id: "u2",
+        patch: { disabled: true },
+        path: "/users",
+      }),
+    )
+  })
 })
 
 describe("the invites view", () => {
