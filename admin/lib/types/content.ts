@@ -5,7 +5,7 @@
  * without a mapping layer. Public response shapes are nested differently from
  * the admin bodies, so both are modelled where they differ.
  *
- * Source: docs/ui-field-reference.md (27 November 2026).
+ * Source: Backend/docs/openapi.yaml (admin bodies) and Backend/docs/api.md.
  */
 
 export const CONTENT_STATUSES = [

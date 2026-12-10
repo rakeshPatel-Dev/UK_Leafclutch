@@ -1,7 +1,7 @@
 /**
  * Request and response envelopes for the admin API.
  *
- * Source: docs/ui-field-reference.md §2. Where the reference names a request
+ * Source: Backend/docs/openapi.yaml. Where the reference names a request
  * body without its shape, the type says so in a comment.
  */
 
