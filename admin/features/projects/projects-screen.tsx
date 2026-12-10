@@ -58,7 +58,7 @@ export function ProjectsScreen({
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("all")
   const [pending, setPending] = useState(false)
-  const { trackResult } = useActionToast()
+  const { trackResult, notify } = useActionToast()
   const invalidatePickers = useInvalidatePickerRecords()
   const [confirmUnpublish, setConfirmUnpublish] = useState<ContentRecord | null>(null)
   const [selected, setSelected] = useState<ContentRecord | null>(null)
@@ -111,13 +111,14 @@ export function ProjectsScreen({
         slug: `untitled-${id.slice(0, 8)}`,
         path: "/projects",
       }),
-      { pending: "Creating project…", success: "Project created" },
+      { pending: "Creating project…", success: "Project created Successfully" },
     )
 
     setPending(false)
 
     if (!result.ok) return
 
+    notify("Opening created project")
     invalidatePickers()
     router.push(`/projects/${result.data.record.id}`)
   }
@@ -181,7 +182,13 @@ export function ProjectsScreen({
         title="Projects"
         description="Case studies the site can show. A project needs an active client approval before it can be published."
         actions={
-          <Button type="button" disabled={pending} onClick={add}>
+          <Button
+            type="button"
+            data-new-record=""
+            aria-keyshortcuts="Shift+N"
+            disabled={pending}
+            onClick={add}
+          >
             <Plus aria-hidden="true" className="size-4" />
             {pending ? "Creating…" : "New project"}
           </Button>
@@ -235,7 +242,13 @@ export function ProjectsScreen({
           className="mt-8"
           action={
             records.length === 0 ? (
-              <Button type="button" disabled={pending} onClick={add}>
+              <Button
+                type="button"
+                data-new-record=""
+                aria-keyshortcuts="Shift+N"
+                disabled={pending}
+                onClick={add}
+              >
                 <Plus aria-hidden="true" className="size-4" />
                 New project
               </Button>
@@ -299,11 +312,7 @@ export function ProjectsScreen({
                           <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                           Needs approval
                         </Link>
-                      ) : (
-                        <Chip tone="warning" dot>
-                          Needs approval
-                        </Chip>
-                      )
+                      ) : null
                     ) : null}
                   </>
                 }
@@ -403,11 +412,7 @@ export function ProjectsScreen({
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                         Needs client approval
                       </Link>
-                    ) : (
-                      <Chip tone="warning" dot>
-                        Needs client approval
-                      </Chip>
-                    )
+                    ) : null
                   ) : null}
                 </div>
 
