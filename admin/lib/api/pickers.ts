@@ -1,6 +1,6 @@
 import "server-only"
 
-import { connection } from "next/server"
+import { cacheLife } from "next/cache"
 
 import { asFormValues, asString } from "@/lib/forms"
 import type { PickerRecord, PickerRecords } from "@/lib/types/pickers"
@@ -31,7 +31,8 @@ function trim(value: string, length = 70): string {
  * Collections are small; revisit if one grows large.
  */
 export async function loadPickerRecords(): Promise<PickerRecords> {
-  await connection()
+  "use cache: private"
+  cacheLife({ stale: 60 })
 
   const [services, categories, projects, proof, media] = await Promise.all([
     recordsOf("services"),

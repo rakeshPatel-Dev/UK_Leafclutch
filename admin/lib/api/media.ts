@@ -1,6 +1,6 @@
 import "server-only"
 
-import { connection } from "next/server"
+import { cacheLife } from "next/cache"
 
 import { ApiError } from "./errors"
 import { authedRequest, fetchPage, listAllPages, type CursorPage } from "./server"
@@ -33,8 +33,9 @@ function mediaPath(id: string): string {
 }
 
 export async function listMedia(): Promise<Media[]> {
-  // Reading the session uses the clock; force a request-time render.
-  await connection()
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
 
   return listAllPages<Media>(MEDIA_PATH)
 }
@@ -44,6 +45,9 @@ export async function listMediaPage(
   filters: { q?: string; visibility?: "public" | "private" } = {},
   cursor: string | null = null,
 ): Promise<CursorPage<Media>> {
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   return fetchPage<Media>(MEDIA_PATH, { q: filters.q, visibility: filters.visibility }, cursor)
 }
 

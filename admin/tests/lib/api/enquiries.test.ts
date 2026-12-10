@@ -18,6 +18,8 @@ vi.mock("@/lib/api/server", () => ({
   listAllPages: vi.fn(),
 }))
 
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }))
+
 beforeEach(() => {
   vi.mocked(authedRequest).mockReset()
   vi.mocked(authedRequestText).mockReset()

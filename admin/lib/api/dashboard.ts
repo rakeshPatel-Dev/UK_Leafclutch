@@ -1,6 +1,6 @@
 import "server-only"
 
-import { connection } from "next/server"
+import { cacheLife } from "next/cache"
 
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import { contentState, type ContentState } from "@/lib/content-state"
@@ -373,7 +373,9 @@ function activityFrom(
  * that should replace these reads.
  */
 export async function loadDashboard({ isAdmin }: { isAdmin: boolean }): Promise<DashboardData> {
-  await connection()
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
 
   const since = new Date()
   since.setDate(since.getDate() - 30)

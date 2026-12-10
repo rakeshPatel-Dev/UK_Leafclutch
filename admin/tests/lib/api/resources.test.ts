@@ -31,7 +31,7 @@ vi.mock("@/lib/api/server", () => ({
   listAllPages: vi.fn(),
 }))
 
-vi.mock("next/server", () => ({ connection: vi.fn() }))
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }))
 
 const ID = "11111111-1111-4111-8111-111111111111"
 

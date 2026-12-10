@@ -1,5 +1,7 @@
 import "server-only"
 
+import { cacheLife } from "next/cache"
+
 import {
   authedRequest,
   authedRequestText,
@@ -28,6 +30,10 @@ export async function listEnquiryPage(
   filters: EnquiryListFilters = {},
   cursor: string | null = null,
 ): Promise<CursorPage<EnquiryDetail>> {
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   const params: Record<string, string | undefined> = {
     status: filters.status,
     q: filters.q,

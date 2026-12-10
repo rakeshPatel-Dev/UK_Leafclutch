@@ -1,5 +1,7 @@
 import "server-only"
 
+import { cacheLife } from "next/cache"
+
 import { fetchPage, listAllPages, type CursorPage } from "./server"
 import type { AuditEntry } from "./types"
 
@@ -28,6 +30,10 @@ export async function listAuditPage(
   query: AuditQuery = {},
   cursor: string | null = null,
 ): Promise<CursorPage<AuditEntry>> {
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   return fetchPage<AuditEntry>(AUDIT_PATH, auditParams(query), cursor)
 }
 

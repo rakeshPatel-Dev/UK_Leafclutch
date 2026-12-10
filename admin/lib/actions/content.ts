@@ -1,9 +1,10 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
+import { revalidatePath, updateTag } from "next/cache"
 
 import {
   approveLegalPage,
+  contentTag,
   createContent,
   contentValues,
   deleteContent,
@@ -33,6 +34,12 @@ function failure(error: unknown): ActionResult<never> {
   return actionFailure(error)
 }
 
+/** Revalidate the write's route and the collection's read for read-your-writes. */
+function revalidateContent(collection: Collection, path: string) {
+  revalidatePath(path)
+  updateTag(contentTag(collection))
+}
+
 export async function saveContentDraft(input: {
   collection: Collection
   id: string
@@ -46,7 +53,7 @@ export async function saveContentDraft(input: {
     await saveDraft(input.collection, input.id, input.data, input.expectedVersionId)
     const detail = await readContent(input.collection, input.id)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: toRecord(detail) }
   } catch (error) {
@@ -66,7 +73,7 @@ export async function createContentRecord(input: {
   try {
     const detail = await createContent(input.collection, input.data, input.slug, input.kind)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
   } catch (error) {
@@ -84,7 +91,7 @@ export async function deleteContentRecord(input: {
   try {
     await deleteContent(input.collection, input.id)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: { id: input.id } }
   } catch (error) {
@@ -102,7 +109,7 @@ export async function reorderContentRecords(input: {
   try {
     await reorderContent(input.collection, input.ids)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: { ids: input.ids } }
   } catch (error) {
@@ -120,7 +127,7 @@ export async function publishContentRecord(input: {
   try {
     const detail = await publishContent(input.collection, input.id)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: toRecord(detail) }
   } catch (error) {
@@ -138,7 +145,7 @@ export async function submitContentRecord(input: {
   try {
     const detail = await submitForReview(input.collection, input.id)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: toRecord(detail) }
   } catch (error) {
@@ -156,7 +163,7 @@ export async function unpublishContentRecord(input: {
   try {
     const detail = await unpublishContent(input.collection, input.id)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
   } catch (error) {
@@ -174,7 +181,7 @@ export async function approveLegalPageRecord(input: {
   try {
     const detail = await approveLegalPage(input.id, input.versionId)
 
-    revalidatePath(input.path)
+    revalidateContent("legal-pages", input.path)
 
     return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
   } catch (error) {
@@ -223,7 +230,7 @@ export async function rollbackContentRecord(input: {
   try {
     const detail = await rollbackContent(input.collection, input.id, input.versionId)
 
-    revalidatePath(input.path)
+    revalidateContent(input.collection, input.path)
 
     return { ok: true, data: { record: toRecord(detail), values: contentValues(detail) } }
   } catch (error) {

@@ -1,6 +1,6 @@
 import "server-only"
 
-import { connection } from "next/server"
+import { cacheLife, cacheTag } from "next/cache"
 
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { ContentRecord, ContentState } from "@/lib/content-state"
@@ -54,6 +54,11 @@ export function contentValues(detail: ContentItemDetail): FormValues {
   return (detail.draft?.data ?? detail.published?.data ?? {}) as FormValues
 }
 
+/** The cache tag for a collection's reads; a write updates it for read-your-writes. */
+export function contentTag(collection: Collection): string {
+  return `content:${collection}`
+}
+
 /**
  * Read a collection and hydrate every record's editable payload.
  *
@@ -61,8 +66,11 @@ export function contentValues(detail: ContentItemDetail): FormValues {
  * read. Collections are small (tens of records); revisit if one grows large.
  */
 export async function loadCollection(collection: Collection): Promise<LoadedCollection> {
-  // Reading the Supabase session uses the clock; force a request-time render.
-  await connection()
+  // Private cache: keyed to the session cookie, and reused by the client router
+  // for the stale window so revisiting the screen skips the server round trip.
+  "use cache: private"
+  cacheLife({ stale: 60 })
+  cacheTag(contentTag(collection))
 
   const summaries = await listContent(collection)
   const details = await Promise.all(summaries.map((item) => readContent(collection, item.id)))
@@ -80,7 +88,9 @@ export type LoadedSingleton = {
 
 /** Read a singleton collection such as `site-settings` (one fixed record). */
 export async function loadSingleton(collection: Collection): Promise<LoadedSingleton> {
-  await connection()
+  "use cache: private"
+  cacheLife({ stale: 60 })
+  cacheTag(contentTag(collection))
 
   const items = await listContent(collection)
   const first = items[0]
@@ -119,7 +129,9 @@ export type LoadedSection = {
  * mapping in `type`.
  */
 export async function loadSections(): Promise<Record<SectionKey, LoadedSection>> {
-  await connection()
+  "use cache: private"
+  cacheLife({ stale: 60 })
+  cacheTag(contentTag("page-sections"))
 
   const summaries = await listContent("page-sections")
   const details = await Promise.all(summaries.map((item) => readContent("page-sections", item.id)))

@@ -14,7 +14,7 @@ vi.mock("@/lib/api/server", () => ({
   listAllPages: vi.fn(),
 }))
 
-vi.mock("next/server", () => ({ connection: vi.fn() }))
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }))
 
 function summary(overrides: Partial<ContentItemSummary>): ContentItemSummary {
   return {

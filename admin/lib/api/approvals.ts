@@ -1,6 +1,6 @@
 import "server-only"
 
-import { connection } from "next/server"
+import { cacheLife } from "next/cache"
 
 import { asFormValues, asString } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
@@ -27,6 +27,10 @@ const TARGET_COLLECTIONS = ["projects", "proof-items"] as const
 export async function listApprovals(
   status?: "active" | "expired" | "revoked",
 ): Promise<Approval[]> {
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   return listAllPages<Approval>(APPROVALS_PATH, status ? { status } : {})
 }
 
@@ -69,7 +73,8 @@ function titleFor(collection: (typeof TARGET_COLLECTIONS)[number], values: FormV
  * from these records instead of a second contract field.
  */
 export async function loadApprovalTargets(): Promise<ApprovalTarget[]> {
-  await connection()
+  "use cache: private"
+  cacheLife({ stale: 60 })
 
   const batches = await Promise.all(
     TARGET_COLLECTIONS.map(async (collection) => {

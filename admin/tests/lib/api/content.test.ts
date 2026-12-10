@@ -11,7 +11,7 @@ import {
 } from "@/lib/api/content"
 import type { ContentItemDetail } from "@/lib/api/types"
 
-vi.mock("next/server", () => ({ connection: vi.fn() }))
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }))
 
 vi.mock("@/lib/api/server", () => ({
   authedRequest: vi.fn(),

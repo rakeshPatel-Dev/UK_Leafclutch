@@ -1,11 +1,17 @@
 import "server-only"
 
+import { cacheLife } from "next/cache"
+
 import { authedRequest, listAllPages } from "./server"
 import type { AdminInvite, AdminUser, Invite, InviteCreate, UserPatch } from "./types"
 
 const USERS_PATH = "/admin/users"
 
 export async function listUsers(): Promise<AdminUser[]> {
+  // Private cache: session-scoped, reused by the client router for the stale window.
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   return listAllPages<AdminUser>(USERS_PATH)
 }
 
@@ -14,6 +20,9 @@ export async function readUser(id: string): Promise<AdminUser> {
 }
 
 export async function listInvites(): Promise<AdminInvite[]> {
+  "use cache: private"
+  cacheLife({ stale: 60 })
+
   return listAllPages<AdminInvite>(`${USERS_PATH}/invites`, { status: "pending" })
 }
 
