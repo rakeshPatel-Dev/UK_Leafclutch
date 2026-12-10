@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { Manrope } from "next/font/google"
+import Script from "next/script"
 import "./globals.css"
 import { AppProviders } from "@/components/providers/app-providers"
 import { ToastProvider } from "@/components/providers/toast-provider"
@@ -28,7 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <Script id="theme-init" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
       </head>
       <body className="flex min-h-full flex-col bg-background font-sans">
         <ToastProvider>

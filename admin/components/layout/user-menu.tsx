@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, LoaderCircle, LogOut } from "lucide-react"
+import { ChevronDown, Keyboard, LoaderCircle, LogOut } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useCallback, useState } from "react"
 import { useSession } from "@/components/providers/session-provider"
@@ -12,12 +12,13 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { roleLabel } from "@/lib/auth/session"
 
-export function UserMenu() {
+export function UserMenu({ onShowShortcuts }: { onShowShortcuts?: () => void }) {
   const router = useRouter()
   const user = useSession()
   const [pending, setPending] = useState(false)
@@ -76,6 +77,11 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          <DropdownMenuItem onClick={onShowShortcuts}>
+            <Keyboard aria-hidden="true" className="size-4" />
+            Keyboard shortcuts
+            <DropdownMenuShortcut>?</DropdownMenuShortcut>
+          </DropdownMenuItem>
           <DropdownMenuItem
             onClick={signOut}
             disabled={pending}

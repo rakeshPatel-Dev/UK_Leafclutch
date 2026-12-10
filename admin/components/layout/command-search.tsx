@@ -311,10 +311,10 @@ export function CommandSearch() {
           setActiveIndex(0)
           setOpen(true)
         }}
-        className="gap-2 px-3 font-normal text-muted-foreground md:w-70"
+        className="gap-2 px-3 font-normal text-muted-foreground md:w-auto"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
-        <span className="hidden md:inline">Search anything...</span>
+        <span className="hidden md:inline">Search anything in the app...</span>
         <span className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex">
           <kbd className={KEY_CLASS}>{shortcutLabel}</kbd>
           <kbd className={KEY_CLASS}>K</kbd>

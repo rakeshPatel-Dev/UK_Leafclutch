@@ -18,7 +18,11 @@ export const metadata: Metadata = {
 export const instant = false
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [user, pickerRecords] = await Promise.all([requireSessionUser(), loadPickerRecords()])
+  // Check the session first: `GET /auth/me` enforces the idle boundary, refreshes
+  // the idle timer and redirects to sign-in on a 401. Doing the picker read in
+  // parallel let its 401 reject first and surface as a 500 instead.
+  const user = await requireSessionUser()
+  const pickerRecords = await loadPickerRecords()
 
   return (
     <SessionProvider user={user}>

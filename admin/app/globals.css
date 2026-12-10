@@ -78,7 +78,7 @@ body {
   --brand: var(--brand-navy);
   --brand-accent: var(--brand-green);
 
-  --background: oklch(0.97 0.002 265);
+  --background: oklch(0.95 0.005 265);
   --foreground: oklch(0.22 0.015 265);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.22 0.015 265);
