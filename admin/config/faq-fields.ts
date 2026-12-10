@@ -28,7 +28,7 @@ export const FAQ_FIELDS: readonly FieldGroup[] = [
         name: "order_note",
         label: "Order",
         control: "note",
-        text: "The landing page lists FAQs in the collection order. Reordering arrives with the order action; this screen edits the copy only.",
+        text: "The landing page lists FAQs in this order. Use Move up and Move down in a question's menu to change it.",
       },
     ],
   },
