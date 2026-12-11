@@ -11,7 +11,7 @@
     "types:api": "openapi-typescript ../Backend/docs/openapi.yaml -o lib/api/schema.d.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test --pass-with-no-tests",
