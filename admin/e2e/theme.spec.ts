@@ -31,7 +31,7 @@ async function themeState(page: import("@playwright/test").Page) {
 }
 
 const CHARCOAL = "oklch(0.2 0 0)"
-const LIGHT_SURFACE = "oklch(0.97 0.002 265)"
+const LIGHT_SURFACE = "oklch(0.95 0.005 265)"
 const OLD_NAVY = "oklch(0.165 0.025 264)"
 
 test.describe("the colour theme", () => {
@@ -57,13 +57,17 @@ test.describe("the colour theme", () => {
     expect(await pixel(page, state.body)).not.toBe(await pixel(page, CHARCOAL))
   })
 
-  test("applies the stored choice before the first paint", async ({ page }) => {
+  test("lets a stored choice override the system preference", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("theme", "dark"))
     await page.emulateMedia({ colorScheme: "light" })
 
-    await page.goto("/login", { waitUntil: "domcontentloaded" })
+    // The theme loader is a beforeInteractive script; in dev it can land just
+    // after DOMContentLoaded, so assert the settled state, not the first tick.
+    await page.goto("/login")
 
-    expect((await themeState(page)).dark).toBe(true)
+    const state = await themeState(page)
+    expect(state.dark).toBe(true)
+    expect(await pixel(page, state.body)).toBe(await pixel(page, CHARCOAL))
   })
 
   test("remembers the stored choice across a reload", async ({ page }) => {

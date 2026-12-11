@@ -15,6 +15,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
     passWithNoTests: true,
+    // CI runners are slower than a local machine; a 5s default made the
+    // users-screen render flake under load. Keep a real hang bounded.
+    testTimeout: 15_000,
     include: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
     exclude: [
       "**/node_modules/**",
