@@ -13,9 +13,11 @@ components; verification of third-party defaults against the installed
 production environment was exercised.
 
 Remediation (2026-12-08): **A-1 … A-13 are fixed** in the working tree and
-covered by `tests/security/` (86 cases). A-15 is fixed (CI added 2026-12-11);
-A-14 and A-16, §4 and §5 remain open. Each fixed finding keeps its original
-evidence, with a `Status` note recording what changed.
+covered by `tests/security/` (86 cases). A-15 is fixed (CI added 2026-12-11).
+Re-verified against the working tree on 2026-12-11: §4's **B-4 and B-12 are
+also fixed**; A-14, A-16, the remaining §4 defects (B-1, B-2, B-3, B-5 … B-11,
+B-13) and §5 remain open. Each fixed finding keeps its original evidence, with
+a `Status` note recording what changed.
 
 ---
 
@@ -562,6 +564,11 @@ revoked, or `invalidateQueries` on success.
 
 ### B-4 — Medium — Unsaved edits are guarded on tab close only, not in-app navigation
 
+**Status: Fixed (2026-12-11).** `components/shared/unsaved-changes-guard.tsx`
+intercepts in-app link clicks and the browser Back button with a
+stay/discard/save dialog, and keeps the platform prompt for reload and tab
+close; `sections-editor`, `settings-screen` and `collection-screen` use it.
+
 **Evidence.** `features/content/sections-editor.tsx:70-80`,
 `features/settings/settings-screen.tsx:90-100` and
 `features/content/collection-screen.tsx:562-572` register only `beforeunload`.
@@ -646,6 +653,9 @@ ref with no cleanup, so a pending search can update state after unmount.
 the screens they precede. Align them.
 
 ### B-12 — Low — `ToastProvider` hard-codes the light theme
+
+**Status: Fixed (2026-12-11).** `components/providers/toast-provider.tsx:10`
+now sets `theme="system"`, so the toaster follows the app's colour scheme.
 
 `components/providers/toast-provider.tsx:10` sets `theme="light"` while the app
 ships `dark:` variants throughout. Drop the prop or derive it from the theme.
@@ -762,8 +772,10 @@ Worth recording so they are not weakened later:
 4. A-15 + A-14 (admin CI + dependency fixes) — makes everything above
    regression-proof. **A-15 done; A-14 open.**
 5. A-3, A-4, A-5 (throttle, CSRF strictness, PKCE) — hardening. **Done.**
-6. B-1 (project `sort_order`) and B-3/B-4/B-5/B-6 — user-visible correctness. **Open.**
-7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish. **A-7…A-13 and A-15 done; A-14, A-16 and the B items open.**
+6. B-1 (project `sort_order`) and B-3/B-4/B-5/B-6 — user-visible correctness.
+   **B-1, B-3, B-5, B-6 open; B-4 fixed (2026-12-11).**
+7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish.
+   **A-7…A-13, A-15 and B-12 done; A-14, A-16 and the other B items open.**
 
 ---
 
