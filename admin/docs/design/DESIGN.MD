@@ -375,6 +375,30 @@ delete red, save navy.
 Never encode state with colour alone, and never reuse a state colour for an
 unrelated decoration.
 
+### 3.5.1 Content lifecycle
+
+A version is only `draft` or `in_review`; `published` and
+`unpublished_changes` are derived from the draft/published version pointers, not
+stored (`lib/content-state.ts`, [ADR 0005](../adr/0005-derived-content-state.md)).
+The diagram shows the states the UI labels and the transitions staff can take.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: submit for review
+    InReview --> Draft: withdraw or edit
+    Draft --> Published: publish, approval gate
+    InReview --> Published: publish, approval gate
+    Published --> UnpublishedChanges: edit a published record
+    UnpublishedChanges --> Published: publish
+    Published --> [*]: unpublish
+```
+
+The publish transition is gated: projects and proof items need an active,
+unexpired approval for the exact version; legal pages need approval by a
+different Admin. A blocked publish returns `409 approval_required` or
+`409 approval_expired`, which `describeApiError` renders as the next action.
+
 ### 3.6 Navigation: sidebar, tabs, filter pills
 
 - Sidebar items are role-filtered by `navForRole`; hiding an item is
@@ -423,6 +447,21 @@ regions. Do not skeleton the page frame, the sidebar or static copy.
 ---
 
 ## 4. Interaction patterns
+
+Which surface a task gets is a rule, not a preference. The default view of every
+screen is an index (table or card grid); reading uses a sheet, editing uses a
+page, and a dialog is only for a yes/no decision or a create of five fields or
+fewer.
+
+```mermaid
+flowchart TD
+    Q{"What is the task?"}
+    Q -->|"read a record / quick action"| Sheet["Sheet, list stays behind"]
+    Q -->|"edit more than 5 fields, or Markdown/media"| Page["Dedicated editor page"]
+    Q -->|"yes/no, or create 5 fields or fewer"| Dialog["Dialog"]
+    Q -->|"toggle, reorder, filter, select"| Inline["Inline, no surface"]
+    Q -->|"move to another screen"| Link["Link in the same tab"]
+```
 
 ### 4.1 Index → detail
 
@@ -637,4 +676,5 @@ them visible; fix them deliberately rather than copying them.
 
 | Date | Change |
 |------|--------|
+| 11 Dec 2026 | Added the content-lifecycle state diagram (§3.5.1) and the surface-selection flow (§4); linked derived state to ADR 0005. |
 | 8 Dec 2026 | First issue, verified against `744bf3f`: tokens, primitives, shell, states, accessibility and governance. |

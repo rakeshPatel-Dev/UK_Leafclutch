@@ -26,6 +26,59 @@ Three session facts travel differently:
 A signed cookie can never grant a role: it carries only `{sub, aal, exp}`
 (`lib/auth/session-cookie.ts:3-15`).
 
+### 1.1 Data flow
+
+The three session facts flow differently. The diagram is a data-flow diagram: a
+rounded node is a process, `[( )]` is a store, a plain box is an entity or
+boundary, and each arrow is labelled.
+
+```mermaid
+flowchart LR
+    B["Staff browser"] -->|"email + password"| SI["POST /api/auth/sign-in"]
+    SI -->|"signInWithPassword()"| Sup["Supabase Auth"]
+    Sup -->|"access + refresh token"| SI
+    SI -->|"Set-Cookie: sb-* HttpOnly"| B
+    SI -->|"access token"| Fin["finaliseSession()"]
+    Fin -->|"POST /auth/session (Bearer)"| API["FastAPI"]
+    API -->|"aal, idle_expires_at, profile"| Fin
+    Fin -->|"Set-Cookie: leafclutch_admin signed {sub, aal, exp}"| B
+    B -->|"later request"| P["proxy.ts"]
+    P -->|"cookie + access token"| R["requireSessionUser()"]
+    R -->|"GET /auth/me (Bearer)"| API
+    API -->|"role, profile"| R
+```
+
+The BFF is the trust boundary: the browser sees only the two HttpOnly cookies,
+never the Supabase token and never the role. The Supabase token is held in an
+HttpOnly cookie — out of reach of JavaScript, but not in a separate server-side
+store (see [ADR 0002](../adr/0002-signed-admin-cookie.md)).
+
+### 1.2 Sign-in sequence
+
+```mermaid
+sequenceDiagram
+    participant B as Staff browser
+    participant BFF as Next.js BFF
+    participant S as Supabase Auth
+    participant API as FastAPI
+    B->>BFF: POST /api/auth/sign-in { email, password }
+    BFF->>BFF: sameOrigin(), throttle key sign-in:<email>|<ip>
+    BFF->>S: signInWithPassword()
+    S-->>BFF: session (aal1) + access token
+    alt verified factor exists
+        BFF->>S: mfa.challengeAndVerify(code)
+        S-->>BFF: session (aal2)
+    else first sign-in
+        BFF->>S: mfa.enroll(totp)
+        S-->>BFF: QR + secret
+        BFF->>S: mfa.challengeAndVerify(code)
+        S-->>BFF: session (aal2)
+    end
+    BFF->>API: POST /auth/session (Bearer)
+    API-->>BFF: aal2 session, idle_expires_at
+    BFF-->>B: Set-Cookie sb-* and signed leafclutch_admin; step: done
+```
+
 ---
 
 ## 2. Cookies
@@ -271,7 +324,7 @@ file records it as a `shortcut:` to remove once development credentials exist.
 - The reset flow exchanges the recovery code on the server and never reads a URL
   fragment.
 
-Known open items are tracked in [`SECURITY_REVIEW.MD`](SECURITY_REVIEW.MD).
+Known open items are tracked in [`SECURITY_REVIEW.MD`](../reviews/SECURITY_REVIEW.MD).
 
 ---
 
