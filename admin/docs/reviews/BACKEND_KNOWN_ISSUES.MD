@@ -1,12 +1,14 @@
 # Backend known issues and follow-ups
 
-Compiled 2026-12-10 in `admin/docs/`, then trimmed to **backend-only** work.
+Compiled 2026-12-10 in `admin/docs/reviews/`, then trimmed to **backend-only** work.
 Items resolved by an admin-app change (the former "Fixed in the admin app"
 section) and items that are an admin or product decision (the former "Calls to
 review" section) have been removed. This file now lists only what needs a change
 in `Backend/` or its database.
 
-`admin/docs/dashboard-aggregate-endpoint.md` is merged in below.
+The former `admin/docs/dashboard-aggregate-endpoint.md` proposal is merged in
+below as section 3; that source file has been removed, so this section is now
+its only home.
 
 Paths without a prefix are relative to `Backend/`; `admin/...` paths are relative
 to the repository root.
@@ -121,7 +123,7 @@ not match the partial-index predicates the public paths use.
 
 **Status:** proposal — not implemented. The admin dashboard currently composes
 this data from whole-list reads; this section is the contract for replacing them
-with one call. (Merged from `admin/docs/dashboard-aggregate-endpoint.md`.)
+with one call. (Taken from the former dashboard aggregate proposal.)
 
 ### Why
 
@@ -376,9 +378,11 @@ contract; the admin app maps them to camelCase in `lib/api/dashboard.ts`.
 
 This file consolidates:
 
-- `Backend/docs/known-issues.md` (filed 2026-12-09) — section 1 (its admin-app
-  fixes and calls-to-review were removed here).
-- `admin/docs/dashboard-aggregate-endpoint.md` — section 3.
+- `Backend/docs/known-issues.md` (filed 2026-12-09) — section 1. That file has
+  been removed; its admin-app fixes and calls-to-review were dropped here, so
+  only the backend work remains.
+- The former `admin/docs/dashboard-aggregate-endpoint.md` — section 3. That file
+  has been removed; this section is now its only copy.
 
-Both source files are left in place. Removing them is a `docs/` change and needs
-the owner's word.
+This is now the single home for backend work the admin depends on. Update it in
+place rather than reviving the removed files.

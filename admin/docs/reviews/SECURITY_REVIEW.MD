@@ -13,9 +13,9 @@ components; verification of third-party defaults against the installed
 production environment was exercised.
 
 Remediation (2026-12-08): **A-1 … A-13 are fixed** in the working tree and
-covered by `tests/security/` (86 cases). A-14 … A-16, §4 and §5 remain open.
-Each fixed finding keeps its original evidence, with a `Status` note recording
-what changed.
+covered by `tests/security/` (86 cases). A-15 is fixed (CI added 2026-12-11);
+A-14 and A-16, §4 and §5 remain open. Each fixed finding keeps its original
+evidence, with a `Status` note recording what changed.
 
 ---
 
@@ -60,7 +60,7 @@ Both are fixed in the working tree, as are the five mediums. See the per-finding
 | A-12 | Low | CSV filename reflected into `Content-Disposition` without sanitising CR/LF | Header injection | Fixed |
 | A-13 | Low | Dev fallback session secret silently masks a short configured secret | Secrets | Fixed |
 | A-14 | Low | `npm audit`: 1 critical + 1 low, both dev-only (eslint/shadcn toolchain) | Supply chain | Open |
-| A-15 | Low | No CI for the admin app (no typecheck/lint/test/audit gate) | Supply chain | Open |
+| A-15 | Low | No CI for the admin app (no typecheck/lint/test/audit gate) | Supply chain | Fixed |
 | A-16 | Low | Local `.env.local` is world-readable and holds the session and BFF secrets | Secrets | Open |
 
 Correctness/robustness defects are in §4 (B-1…B-13). Recommended hardening and
@@ -458,6 +458,15 @@ Renovate/Dependabot cadence.
 
 ### A-15 — Low — No CI for the admin app
 
+**Status: Fixed (2026-12-11).** `.github/workflows/admin-ci.yml` runs on
+`admin/**` changes in three jobs: `quality` (`npm ci`, `typecheck`, `lint`,
+`test`, `build`) and `e2e` (the five Playwright journeys against the stub API)
+are blocking; `secret-scan` runs a full-history gitleaks scan. The dependency
+audit (`npm audit --omit=dev --audit-level=high`) is present but advisory until
+A-14 clears the known toolchain advisories — the critical is `cross-spawn` via
+`shadcn`, which `package.json` lists under `dependencies` though it is only a
+CLI. Make that step blocking when A-14 closes.
+
 **Evidence.** `.github/workflows/` contains only `backend-ci.yml`. The admin has
 `typecheck`, `lint`, `test`, `e2e` and `format:check` scripts
 (`package.json:5-19`) but nothing runs them automatically.
@@ -751,10 +760,10 @@ Worth recording so they are not weakened later:
    pre-MFA path. **Done.**
 3. A-6 (security headers) — config change, blunts A-1/A-5. **Done.**
 4. A-15 + A-14 (admin CI + dependency fixes) — makes everything above
-   regression-proof. **Open.**
+   regression-proof. **A-15 done; A-14 open.**
 5. A-3, A-4, A-5 (throttle, CSRF strictness, PKCE) — hardening. **Done.**
 6. B-1 (project `sort_order`) and B-3/B-4/B-5/B-6 — user-visible correctness. **Open.**
-7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish. **A-7…A-13 done; A-14…A-16 and the B items open.**
+7. A-7…A-16, B-2, B-7…B-13 — defence in depth, performance and polish. **A-7…A-13 and A-15 done; A-14, A-16 and the B items open.**
 
 ---
 

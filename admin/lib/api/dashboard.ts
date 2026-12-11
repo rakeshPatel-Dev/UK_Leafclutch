@@ -369,7 +369,7 @@ function activityFrom(
  *
  * Enquiries, the audit-derived activity and staff are Admin-only on the API,
  * so an Editor's dashboard skips them instead of failing the whole page.
- * `admin/docs/dashboard-aggregate-endpoint.md` describes the single endpoint
+ * `admin/docs/reviews/BACKEND_KNOWN_ISSUES.MD` §3 describes the single endpoint
  * that should replace these reads.
  */
 export async function loadDashboard({ isAdmin }: { isAdmin: boolean }): Promise<DashboardData> {

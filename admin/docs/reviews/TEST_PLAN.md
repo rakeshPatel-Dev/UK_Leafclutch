@@ -22,8 +22,9 @@ stub-backed journeys.
 
 603 unit and component tests pass, plus 23 end-to-end journeys against the stub API.
 
-`npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Neither is wired into CI
-yet — see defect A-15 in `SECURITY_REVIEW.MD`.
+`npm test` runs everything under `tests/`; `npm run e2e` runs Playwright. Both are wired into CI by
+`.github/workflows/admin-ci.yml` (A-15), alongside typecheck, lint, build and a full-history
+gitleaks scan.
 
 ## Folder structure
 
@@ -159,4 +160,5 @@ An accessibility pass with axe would need a new dependency; it is out of scope u
 1. ~~Tier 1, then Tier 2~~ - done; roughly 190 cases of real logic with no new dependencies.
 2. ~~Tier 3~~ - done for the field registry and the shared controls.
 3. ~~Tier 4~~ - done; the journeys run against the stub. CRUD coverage needs the real backend.
-4. Wire `npm test` and `npm run e2e` into CI when A-15 is addressed.
+4. ~~Wire `npm test` and `npm run e2e` into CI~~ - done (A-15). The dependency-audit step becomes
+   blocking with A-14.
