@@ -135,7 +135,6 @@ The suites live under `tests/`, mirroring the source tree (`tests/lib/`, `tests/
 
 **Never do**
 
-- Commit `docs/` — the user has asked to hold it back until they say otherwise.
 - Commit secrets or `.env*` files (only `.env.example` is tracked).
 - Commit, push, amend or force-push unless asked.
 - Run `npm install --force` or `--legacy-peer-deps` to bulldoze a peer conflict; fix the root cause (a version bump) instead.
