@@ -266,7 +266,7 @@ export function UsersScreen({
         success:
           kind === "password"
             ? `A password reset link was sent to ${user.email}.`
-            : `${user.name} will enrol a new authenticator at their next sign-in.`,
+            : `${user.name} will set up a new authenticator app at their next sign-in.`,
       },
     )
 
@@ -294,11 +294,11 @@ export function UsersScreen({
         ? resendInviteAction({ id: invite.id, path: "/users" })
         : revokeInviteAction({ id: invite.id, path: "/users" }),
       {
-        pending: action === "resend" ? "Resending invitation…" : "Revoking invitation…",
+        pending: action === "resend" ? "Resending invite…" : "Revoking invite…",
         success:
           action === "resend"
-            ? `The invitation was sent to ${invite.email} again.`
-            : `The invitation to ${invite.email} was revoked.`,
+            ? `The invite was sent to ${invite.email} again.`
+            : `The invite to ${invite.email} was revoked.`,
       },
     )
 
@@ -326,7 +326,7 @@ export function UsersScreen({
         },
         path: "/users",
       }),
-      { pending: "Sending invitation…", success: `Invitation sent to ${email}` },
+      { pending: "Sending invite…", success: `Invite sent to ${email}` },
     )
 
     setPending(false)
@@ -357,7 +357,7 @@ export function UsersScreen({
     <div className="mx-auto flex w-full flex-col">
       <PageHeader
         title="Users"
-        description="Staff accounts, their access, and pending invitations."
+        description="Staff accounts, their access and pending invites."
         actions={
           <Button
             type="button"
@@ -429,7 +429,7 @@ export function UsersScreen({
                 <TableRow>
                   <TableHead className="w-[280px]">Staff</TableHead>
                   <TableHead className="w-[120px]">Role</TableHead>
-                  <TableHead className="w-[130px]">MFA</TableHead>
+                  <TableHead className="w-[130px]">Two-step</TableHead>
                   <TableHead className="w-[150px]">Added</TableHead>
                   <TableHead className="w-[130px]">Status</TableHead>
                   <TableHead className="w-[190px] text-right">Actions</TableHead>
@@ -539,7 +539,9 @@ export function UsersScreen({
                             </RowAction>
                             <RowAction
                               label={
-                                record.mfa_enrolled_at ? "Reset MFA" : "No authenticator enrolled"
+                                record.mfa_enrolled_at
+                                  ? "Reset two-step verification"
+                                  : "Not enrolled"
                               }
                               tone="warning"
                               disabled={pending || !record.mfa_enrolled_at}
@@ -747,7 +749,7 @@ export function UsersScreen({
                     </Chip>
                     <Chip tone={active.role === "Admin" ? "info" : "neutral"}>{active.role}</Chip>
                     <Chip tone={active.mfa_enrolled_at ? "success" : "warning"} dot>
-                      {active.mfa_enrolled_at ? "MFA on" : "MFA off"}
+                      {active.mfa_enrolled_at ? "Enrolled" : "Not enrolled"}
                     </Chip>
                   </>
                 }
@@ -776,7 +778,7 @@ export function UsersScreen({
 
                 <DetailSection
                   title="Security"
-                  description="Both actions are written to the audit log. A password reset emails a recovery link; an MFA reset makes the member enrol again."
+                  description="Both actions are written to the audit log. A password reset emails a recovery link; a two-step verification reset makes the staff member set it up again."
                 >
                   <DetailRows>
                     <DetailRow label="Authenticator">
@@ -812,14 +814,14 @@ export function UsersScreen({
                       variant="outline"
                       size="sm"
                       disabled={pending || !active.mfa_enrolled_at}
-                      title={active.mfa_enrolled_at ? undefined : "No authenticator enrolled"}
+                      title={active.mfa_enrolled_at ? undefined : "Not enrolled"}
                       onClick={() => {
                         setSecurityTarget(null)
                         setConfirmSecurity("mfa")
                       }}
                     >
                       <ShieldOff aria-hidden="true" className="size-4" />
-                      Reset MFA
+                      Reset two-step verification
                     </Button>
                   </div>
                 </DetailSection>
@@ -848,7 +850,7 @@ export function UsersScreen({
           <DialogHeader>
             <DialogTitle>Invite a colleague</DialogTitle>
             <DialogDescription>
-              They receive a link to set a password. The invitation expires after seven days.
+              They receive a link to set a password. The invite expires after seven days.
             </DialogDescription>
           </DialogHeader>
           <FieldGroupForm
@@ -888,14 +890,14 @@ export function UsersScreen({
           }
         }}
         title={
-          confirmSecurity === "password" ? "Send a password reset?" : "Reset the authenticator?"
+          confirmSecurity === "password" ? "Send a password reset?" : "Reset two-step verification?"
         }
         description={
           confirmSecurity === "password"
             ? `A recovery link goes to ${securityUser?.email ?? "this staff member"}. They choose the new password themselves.`
-            : `${securityUser?.name ?? "This staff member"} loses their current authenticator and enrols a new one at next sign-in.`
+            : `${securityUser?.name ?? "This staff member"} loses access to their current authenticator app and sets up a new one at next sign-in.`
         }
-        confirmLabel={confirmSecurity === "password" ? "Send reset" : "Reset MFA"}
+        confirmLabel={confirmSecurity === "password" ? "Send reset" : "Reset two-step verification"}
         pendingLabel="Working…"
         confirmIcon={confirmSecurity === "password" ? Mail : ShieldOff}
         destructive={confirmSecurity !== "password"}
@@ -908,12 +910,10 @@ export function UsersScreen({
         onOpenChange={(next) => {
           if (!next) setConfirmInvite(null)
         }}
-        title={
-          confirmInvite?.action === "resend" ? "Resend the invitation?" : "Revoke the invitation?"
-        }
+        title={confirmInvite?.action === "resend" ? "Resend the invite?" : "Revoke the invite?"}
         description={
           confirmInvite?.action === "resend"
-            ? `A fresh link goes to ${confirmInvite?.invite.email}. An expired invitation is replaced.`
+            ? `A fresh link goes to ${confirmInvite?.invite.email}. An expired invite is replaced.`
             : `${confirmInvite?.invite.email ?? "This person"} can no longer use the link.`
         }
         confirmLabel={confirmInvite?.action === "resend" ? "Resend" : "Revoke"}

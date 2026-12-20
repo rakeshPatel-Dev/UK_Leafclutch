@@ -107,7 +107,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
       return
     }
 
-    setError("The authenticator could not be set up. Try again.")
+    setError("Two-step verification could not be set up. Try again.")
   }
 
   async function handleCredentials(event: FormEvent<HTMLFormElement>) {
@@ -228,13 +228,13 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
 
           <div>
             <p className="text-sm font-medium tracking-[0.12em] text-muted-foreground uppercase">
-              Content desk
+              Leafclutch Admin
             </p>
             <p className="mt-4 max-w-sm text-[28px] leading-[1.15] font-semibold tracking-[-0.03em] text-balance">
               Everything the site says, in one place.
             </p>
             <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-pretty text-muted-foreground">
-              Draft, review and publish the pages, proof and policies behind leafclutch.co.uk.
+              Draft, review and publish the pages, proof and legal pages behind leafclutch.co.uk.
             </p>
           </div>
 
@@ -467,8 +467,7 @@ export function SignInScreen({ reason, next, configured, preview }: SignInScreen
             <div className="mt-8 rounded-lg border border-dashed bg-muted/30 p-4">
               <p className="text-sm font-medium">Authentication is not configured</p>
               <p className="mt-1 text-sm text-pretty text-muted-foreground">
-                Set <code className="font-mono">SUPABASE_URL</code> and{" "}
-                <code className="font-mono">SUPABASE_PUBLISHABLE_KEY</code> on the server.
+                Contact the site administrator.
               </p>
               {preview ? (
                 <Button

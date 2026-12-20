@@ -76,7 +76,7 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
       return
     }
 
-    setError("The authenticator could not be set up. Try again.")
+    setError("Two-step verification could not be set up. Try again.")
   }
 
   async function handlePassword(event: FormEvent<HTMLFormElement>) {
@@ -109,7 +109,7 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
 
       await startEnrol()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The invitation could not be accepted.")
+      setError(failure instanceof Error ? failure.message : "The invite could not be accepted.")
     } finally {
       setPending(false)
     }
@@ -143,7 +143,7 @@ export function AcceptInviteScreen({ invite }: AcceptInviteScreenProps) {
   return (
     <CentredCard brand={false}>
       <p className="text-sm font-medium tracking-[0.12em] text-muted-foreground uppercase">
-        Staff invitation
+        Staff invite
       </p>
       <h1 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">
         Welcome, {invite.name.split(" ")[0]}

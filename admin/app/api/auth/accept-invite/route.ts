@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const token = await readInviteToken()
 
   if (!token) {
-    return authError(410, "invite_expired", "This invitation is no longer available.")
+    return authError(410, "invite_expired", "This invite is no longer available.")
   }
 
   const body = await readJson<AcceptBody>(request)
@@ -46,11 +46,11 @@ export async function POST(request: Request) {
     if (isApiError(error)) {
       if (error.status === 404) {
         await clearInviteToken()
-        return authError(404, "invite_invalid", "This invitation is not valid.")
+        return authError(404, "invite_invalid", "This invite is not valid.")
       }
       if (error.status === 410) {
         await clearInviteToken()
-        return authError(410, "invite_expired", "This invitation has expired.")
+        return authError(410, "invite_expired", "This invite has expired.")
       }
       return authError(error.status || 503, error.code, error.message)
     }

@@ -107,7 +107,7 @@ export function ResetPasswordScreen({
       return
     }
 
-    setError("The authenticator could not be set up. Try again.")
+    setError("Two-step verification could not be set up. Try again.")
   }
 
   async function handlePassword(event: FormEvent<HTMLFormElement>) {
@@ -208,7 +208,7 @@ export function ResetPasswordScreen({
             Authentication is not configured
           </h1>
           <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-            Set the Supabase server variables before resetting a password.
+            Contact the site administrator.
           </p>
           <Button
             nativeButton={false}

@@ -50,7 +50,7 @@ describe("the invitation", () => {
   it("greets the invitee by first name and names the account details", () => {
     renderScreen()
 
-    expect(screen.getByText("Staff invitation")).toBeInTheDocument()
+    expect(screen.getByText("Staff invite")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Welcome, Prince" })).toBeInTheDocument()
     expect(screen.getByText("prince@leafclutch.co.uk")).toBeInTheDocument()
     expect(screen.getByText(/Editor account/)).toBeInTheDocument()
@@ -111,12 +111,12 @@ describe("the invitation", () => {
   })
 
   it("shows the message the route returned", async () => {
-    fetchMock.mockResolvedValue(json({ error: { message: "This invitation has expired." } }, false))
+    fetchMock.mockResolvedValue(json({ error: { message: "This invite has expired." } }, false))
     renderScreen()
 
     await submit("a-long-enough-password")
 
-    expect(await screen.findByText("This invitation has expired.")).toBeInTheDocument()
+    expect(await screen.findByText("This invite has expired.")).toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
   })
 })

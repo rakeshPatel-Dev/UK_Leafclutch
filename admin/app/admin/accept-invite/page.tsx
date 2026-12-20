@@ -7,7 +7,7 @@ import { InviteNotice } from "@/features/auth/invite-notice"
 import { getSupabaseConfig } from "@/lib/auth/env"
 import { readInviteToken } from "@/lib/auth/server"
 
-export const metadata: Metadata = { title: "Accept invitation" }
+export const metadata: Metadata = { title: "Accept invite" }
 
 export const instant = false
 

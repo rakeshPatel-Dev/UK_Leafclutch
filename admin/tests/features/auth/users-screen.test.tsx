@@ -80,7 +80,7 @@ describe("the staff view", () => {
 
     expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument()
     expect(
-      screen.getByText("Staff accounts, their access, and pending invitations."),
+      screen.getByText("Staff accounts, their access and pending invites."),
     ).toBeInTheDocument()
     expect(await screen.findByText("2")).toBeInTheDocument()
   })
@@ -232,7 +232,7 @@ describe("inviting a colleague", () => {
     expect(screen.getByText("Invite a colleague")).toBeInTheDocument()
     expect(
       screen.getByText(
-        "They receive a link to set a password. The invitation expires after seven days.",
+        "They receive a link to set a password. The invite expires after seven days.",
       ),
     ).toBeInTheDocument()
 

@@ -18,7 +18,7 @@ export const USER_FIELDS: readonly FieldGroup[] = [
             icon: ShieldUser,
             details: [
               "Publish and approve work",
-              "Manage staff, roles and invitations",
+              "Manage staff, roles and invites",
               "Read the audit log",
             ],
           },
@@ -55,7 +55,7 @@ export const USER_FIELDS: readonly FieldGroup[] = [
 export const INVITE_FIELDS: readonly FieldGroup[] = [
   {
     title: "Invite",
-    description: "The invitation expires after seven days.",
+    description: "The invite expires after seven days.",
     fields: [
       { name: "name", label: "Name", control: "text", required: true, maxLength: 80 },
       { name: "email", label: "Email", control: "email", required: true },

@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const enrolment = await enrolTotp(supabase)
 
   if (!enrolment) {
-    return authError(503, "dependency_unavailable", "The authenticator could not be set up.")
+    return authError(503, "dependency_unavailable", "Two-step verification could not be set up.")
   }
 
   return NextResponse.json({ step: "enrol", ...enrolment })

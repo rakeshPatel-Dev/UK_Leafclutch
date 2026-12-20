@@ -8,28 +8,28 @@ type InviteNoticeState =
 
 const COPY: Record<InviteNoticeState, { title: string; body: string }> = {
   missing: {
-    title: "Invitation link incomplete",
-    body: "Open the link from your invitation email again, or ask an Admin to resend it.",
+    title: "Invite link incomplete",
+    body: "Open the link from your invite email again, or ask an Admin to resend it.",
   },
   invalid: {
-    title: "Invitation not valid",
-    body: "This link is not recognised. Ask an Admin to send a new invitation.",
+    title: "Invite not valid",
+    body: "This link is not recognised. Ask an Admin to send a new invite.",
   },
   expired: {
-    title: "Invitation expired",
-    body: "Invitations last seven days. Ask an Admin to send a new one.",
+    title: "Invite expired",
+    body: "Invites last seven days. Ask an Admin to send a new one.",
   },
   accepted: {
-    title: "Invitation already accepted",
+    title: "Invite already accepted",
     body: "This account is ready. Sign in with your email address and password.",
   },
   unconfigured: {
     title: "Authentication is not configured",
-    body: "Set the Supabase server variables before accepting invitations.",
+    body: "Contact the site administrator.",
   },
   unavailable: {
-    title: "Invitation service unavailable",
-    body: "We could not check this invitation. Try again in a moment.",
+    title: "Invite service unavailable",
+    body: "We could not check this invite. Try again in a moment.",
   },
 }
 

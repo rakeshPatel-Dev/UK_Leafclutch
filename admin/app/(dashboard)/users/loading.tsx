@@ -11,7 +11,7 @@ export default function UsersLoading() {
     <LoadingPage label="Loading users…">
       <LoadingHeader
         title="Users"
-        description="Staff accounts, their access, and pending invitations."
+        description="Staff accounts, their access and pending invites."
       />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <LoadingTabs labels={["Staff", "Invites"]} />
