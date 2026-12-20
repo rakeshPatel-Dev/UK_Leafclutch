@@ -42,6 +42,81 @@ import { formatDateTime } from "@/lib/time"
 import { toneSoft, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
+const ACTION_LABELS: Record<string, string> = {
+  "auth.sign_in": "Signed in",
+  "auth.sign_in_failed": "Failed sign-in",
+  "auth.sign_out": "Signed out",
+  "auth.invite": "Invite sent",
+  "auth.invite_accept": "Invite accepted",
+  "auth.password_reset": "Password reset requested",
+  "auth.mfa_enrolled": "Two-step verification set up",
+  "auth.mfa_reset": "Two-step verification reset",
+  "user.role_change": "Role changed",
+  "user.disable": "Account disabled",
+  "user.enable": "Account enabled",
+  "content.create": "Record created",
+  "content.draft": "Draft saved",
+  "content.submit": "Sent for review",
+  "content.publish": "Published",
+  "content.unpublish": "Unpublished",
+  "content.rollback": "Version restored",
+  "content.delete": "Record deleted",
+  "content.order": "Order changed",
+  "approval.record": "Client approval recorded",
+  "approval.revoke": "Client approval revoked",
+  "legal.approve": "Legal page approved",
+  "product.approve": "Product approved",
+  "media.upload": "Media uploaded",
+  "media.update": "Media updated",
+  "media.delete": "Media deleted",
+  "enquiry.status": "Enquiry status changed",
+  "enquiry.note": "Enquiry note added",
+  "enquiry.export": "Enquiries exported",
+  "enquiry.delete": "Enquiry deleted",
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  page_section: "Page section",
+  service: "Service",
+  service_category: "Category",
+  project: "Project",
+  proof_item: "Proof item",
+  faq: "FAQ",
+  legal_page: "Legal page",
+  site_settings: "Site settings",
+  media: "Media file",
+  enquiry: "Enquiry",
+  user: "Staff member",
+  invite: "Invite",
+  approval: "Client approval",
+}
+
+function titleCaseWords(value: string): string {
+  const words = value.replaceAll("_", " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function actionLabel(action: string): string {
+  const mapped = ACTION_LABELS[action]
+  if (mapped) return mapped
+
+  const last = action.includes(".") ? action.slice(action.lastIndexOf(".") + 1) : action
+  return titleCaseWords(last)
+}
+
+function entityLabel(entityType: string): string {
+  return ENTITY_LABELS[entityType] ?? titleCaseWords(entityType)
+}
+
+function formatChangeValue(value: unknown): string {
+  if (value === null || value === undefined) return "—"
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value)
+  }
+  if (Array.isArray(value)) return value.map(formatChangeValue).join(", ")
+  return JSON.stringify(value)
+}
+
 const DATE_FILTERS = [
   { value: "all", label: "All time" },
   { value: "7", label: "Last 7 days" },
@@ -144,7 +219,7 @@ export function AuditScreen({
   const entityTypes = Array.from(new Set(optionEntries.map((entry) => entry.entity_type))).sort()
   const entityOptions = [
     { value: "all", label: "All entities" },
-    ...entityTypes.map((type) => ({ value: type, label: type.replaceAll("_", " ") })),
+    ...entityTypes.map((type) => ({ value: type, label: entityLabel(type) })),
   ]
 
   const actors = new Map<string, string>()
@@ -162,7 +237,7 @@ export function AuditScreen({
   const actions = Array.from(new Set(optionEntries.map((entry) => entry.action))).sort()
   const actionOptions = [
     { value: "all", label: "All actions" },
-    ...actions.map((name) => ({ value: name, label: name })),
+    ...actions.map((name) => ({ value: name, label: actionLabel(name) })),
   ]
 
   const search = query.trim().toLowerCase()
@@ -170,7 +245,8 @@ export function AuditScreen({
   // and System scan the loaded pages; the other filters run on the server.
   // shortcut: search covers loaded entries only, add a `q` param when needed.
   const visible = entries.filter((entry) => {
-    const haystack = `${entry.action} ${entry.summary} ${entry.actor?.name ?? ""}`.toLowerCase()
+    const haystack =
+      `${actionLabel(entry.action)} ${entityLabel(entry.entity_type)} ${entry.summary} ${entry.actor?.name ?? ""}`.toLowerCase()
     const matchesQuery =
       search.length === 0 ||
       (idSearch
@@ -259,7 +335,7 @@ export function AuditScreen({
             aria-label="Search the audit log"
             aria-keyshortcuts="Shift+K"
             data-page-search
-            placeholder={idSearch ? "Search entity id (UUID)" : "Search action, summary or actor"}
+            placeholder={idSearch ? "Search entity ID" : "Search action, summary or actor"}
             className="pr-24 pl-10"
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -281,7 +357,7 @@ export function AuditScreen({
             ) : (
               <Fingerprint aria-hidden="true" className="size-3.5" />
             )}
-            UUID
+            ID
           </button>
         </div>
         <Select
@@ -367,7 +443,7 @@ export function AuditScreen({
           title={entries.length === 0 ? "No audit entries yet" : "No audit entries match"}
           description={
             entries.length === 0
-              ? "Actions taken in the CMS are recorded here."
+              ? "Actions taken in the admin panel are recorded here."
               : hasNextPage
                 ? "No loaded entries match. Load more to search older entries."
                 : "Try another actor, action, entity or date range."
@@ -434,11 +510,11 @@ export function AuditScreen({
                             toneSoft[actionTone(entry.action)],
                           )}
                         >
-                          {entry.action}
+                          {actionLabel(entry.action)}
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {entry.entity_type.replaceAll("_", " ")}
+                        {entityLabel(entry.entity_type)}
                       </TableCell>
                       <TableCell className="max-w-[420px] text-pretty">{entry.summary}</TableCell>
                       <TableCell>
@@ -446,7 +522,7 @@ export function AuditScreen({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label="Open entry"
+                          aria-label="Open details"
                           onClick={(event) => {
                             event.stopPropagation()
                             setSelected(entry)
@@ -503,27 +579,41 @@ export function AuditScreen({
                           toneSoft[actionTone(selected.action)],
                         )}
                       >
-                        {selected.action}
+                        {actionLabel(selected.action)}
                       </span>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Entity</dt>
-                    <dd className="mt-1 font-medium">
-                      {selected.entity_type.replaceAll("_", " ")}
-                    </dd>
+                    <dd className="mt-1 font-medium">{entityLabel(selected.entity_type)}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted-foreground">Entity id</dt>
+                    <dt className="text-muted-foreground">Entity ID</dt>
                     <dd className="mt-1 font-mono text-sm">{selected.entity_id ?? "—"}</dd>
                   </div>
                 </dl>
 
                 <div className="mt-6">
                   <p className="mb-2 text-sm text-muted-foreground">Changes</p>
-                  <pre className="overflow-x-auto rounded-lg bg-muted/40 p-4 font-mono text-sm ring-1 ring-border">
-                    {JSON.stringify(selected.changes, null, 2)}
-                  </pre>
+                  <dl className="grid gap-2 rounded-lg bg-muted/40 p-4 text-sm ring-1 ring-border">
+                    {Object.entries(selected.changes).map(([key, value]) => (
+                      <div
+                        key={key}
+                        className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-3"
+                      >
+                        <dt className="text-muted-foreground">{titleCaseWords(key)}</dt>
+                        <dd className="min-w-0 break-words">{formatChangeValue(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-sm text-muted-foreground">
+                      Technical details
+                    </summary>
+                    <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/40 p-4 font-mono text-sm ring-1 ring-border">
+                      {JSON.stringify(selected.changes, null, 2)}
+                    </pre>
+                  </details>
                 </div>
 
                 {selectedHref ? (
@@ -532,7 +622,7 @@ export function AuditScreen({
                     className={cn(buttonVariants({ variant: "outline" }), "mt-6")}
                   >
                     <ExternalLink aria-hidden="true" className="size-4" />
-                    Open entity
+                    Open details
                   </Link>
                 ) : null}
               </div>

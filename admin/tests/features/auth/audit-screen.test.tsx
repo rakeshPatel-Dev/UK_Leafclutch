@@ -56,7 +56,8 @@ describe("the audit log", () => {
 
     expect(screen.getByText("Sandesh Thapa")).toBeInTheDocument()
     expect(screen.getByText("Published ‘Leaf refit’")).toBeInTheDocument()
-    expect(screen.getByText(/project/)).toBeInTheDocument()
+    expect(screen.getByText("Project")).toBeInTheDocument()
+    expect(screen.getByText("Published")).toBeInTheDocument()
   })
 
   it("names a system actor when there is no staff member", () => {
@@ -74,12 +75,14 @@ describe("the audit log", () => {
   it("opens one entry to show its metadata and changes", async () => {
     renderScreen()
 
-    await userEvent.click(screen.getByRole("button", { name: "Open entry" }))
+    await userEvent.click(screen.getByRole("button", { name: "Open details" }))
 
     const sheet = await screen.findByRole("dialog")
-    expect(within(sheet).getByText("content.publish")).toBeInTheDocument()
+    expect(within(sheet).getByText("Published")).toBeInTheDocument()
     expect(within(sheet).getByText("Changes")).toBeInTheDocument()
-    expect(within(sheet).getByText(/"state": "published"/)).toBeInTheDocument()
+    expect(within(sheet).getByText("State")).toBeInTheDocument()
+    expect(within(sheet).getByText("published")).toBeInTheDocument()
+    expect(within(sheet).getByText("Technical details")).toBeInTheDocument()
   })
 
   it("offers another page only when the API has one", async () => {
