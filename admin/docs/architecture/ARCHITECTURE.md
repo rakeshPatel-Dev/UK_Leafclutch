@@ -176,7 +176,9 @@ also re-check, because a client can invoke an action directly.
   APIs or event handlers. The client boundary is per screen.
 - `next.config.ts` enables `cacheComponents` and `partialPrefetching`; pages
   that read the session or the network export `const instant = false` (for
-  example `app/(dashboard)/page.tsx:31`).
+  example `app/(dashboard)/page.tsx:31`). That only opts out of instant-navigation
+  validation; the caching decision and Phase 2 are in
+  [ADR 0010](../adr/0010-instant-navigation-caching.md).
 - **Reads are cached per session.** The page-facing loaders in `lib/api/*`
   (`loadCollection`, `loadSingleton`, `loadSections`, `listMedia`,
   `listMediaPage`, `listEnquiryPage`, `listAuditPage`, `listApprovals`,
@@ -195,15 +197,19 @@ also re-check, because a client can invoke an action directly.
 - **Providers** (`app/layout.tsx`, `app/(dashboard)/layout.tsx`):
   - `QueryClientProvider` — 30 s stale time, one retry for network/5xx only,
     no mutation retries (`components/providers/app-providers.tsx`).
-  - `SessionProvider` — the `SessionUser` resolved on the server.
-  - `PickerRecordsProvider` — cross-screen picker records, seeded by the
-    dashboard layout and cached for 5 minutes.
+  - `SessionProvider` — the `SessionUser` resolved on the server by
+    `requireSessionUser`, a `"use cache: private"` read (5-minute stale) so the
+    layout is not a per-navigation dynamic hole.
+  - `PickerRecordsProvider` — cross-screen picker records, fetched client-side
+    through `loadPickerRecordsAction` (optional server seed) and cached for 5
+    minutes.
   - `ToastProvider` — sonner.
 - **Query keys** live in `lib/api/query-keys.ts`. A mutation invalidates an
   exact key (list, detail, pickers) instead of the whole cache.
-- The dashboard layout loads picker records with the session
-  (`app/(dashboard)/layout.tsx:21`). Those records hydrate client pickers
-  without a second request.
+- The dashboard layout does not await picker records; `PickerRecordsProvider`
+  fetches them client-side so they never block the shell. Sign-out clears the
+  TanStack Query cache and hard-navigates (`lib/navigate.ts`) so the Next client
+  router cache is dropped before another user can sign in on the same tab.
 
 ### Content reads are N+1 by design
 

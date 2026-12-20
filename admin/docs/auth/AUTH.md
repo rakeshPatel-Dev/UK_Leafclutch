@@ -269,6 +269,11 @@ invite whose `accepted_at` is set.
 - **`POST /api/auth/sign-out`** (`app/api/auth/sign-out/route.ts`) requires
   same-origin, audits `sign_out`, calls `supabase.auth.signOut()`, then clears
   the admin cookie.
+- **Client caches on sign-out:** `components/layout/user-menu.tsx` clears the
+  TanStack Query cache (`queryClient.clear()`) and hard-navigates to `/login`
+  (`lib/navigate.ts`), so the Next client router cache is dropped and the next
+  user on the same tab cannot see the previous session's screens. A failed
+  sign-out does not clear or navigate.
 - **`GET /api/auth/session-error`** (`app/api/auth/session-error/route.ts`)
   - Accepts only same-origin navigation (`Sec-Fetch-Site` same-origin/none, with
     an Origin/Referer fallback).
