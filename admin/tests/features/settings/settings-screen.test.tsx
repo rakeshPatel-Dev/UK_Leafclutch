@@ -1,10 +1,24 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const actions = vi.hoisted(() => ({ saveContentDraft: vi.fn() }))
+const actions = vi.hoisted(() => ({
+  publishContentRecord: vi.fn(),
+  saveContentDraft: vi.fn(),
+  submitContentRecord: vi.fn(),
+  unpublishContentRecord: vi.fn(),
+}))
 
 vi.mock("@/lib/actions/content", () => actions)
+vi.mock("@/components/providers/session-provider", () => ({
+  useSession: () => ({
+    id: "u1",
+    name: "Sandesh Thapa",
+    email: "s@example.com",
+    role: "admin",
+    initials: "ST",
+  }),
+}))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
 }))
@@ -42,6 +56,18 @@ function settings(overrides: Partial<LoadedSingleton> = {}): LoadedSingleton {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  actions.publishContentRecord.mockResolvedValue({
+    ok: true,
+    data: { ...settings().record, published_version_id: "v3" },
+  })
+  actions.submitContentRecord.mockResolvedValue({
+    ok: true,
+    data: { ...settings().record, draft_state: "in_review" },
+  })
+  actions.unpublishContentRecord.mockResolvedValue({
+    ok: true,
+    data: { record: settings().record, values: settings().values },
+  })
   actions.saveContentDraft.mockResolvedValue({
     ok: true,
     data: { ...settings().record, revision: 4 },
@@ -83,6 +109,24 @@ describe("site settings", () => {
 
     expect(screen.getByRole("tab", { name: SECOND.title })).toHaveAttribute("aria-selected", "true")
     expect(screen.getByText(SECOND.description)).toBeInTheDocument()
+  })
+
+  it("confirms that publishing applies to every settings tab", async () => {
+    render(<SettingsScreen settings={settings()} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "Publish site settings" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText(/This publishes every site settings tab/)).toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Publish site settings" }))
+
+    await waitFor(() =>
+      expect(actions.publishContentRecord).toHaveBeenCalledWith({
+        collection: "site-settings",
+        id: "s1",
+        path: "/settings",
+      }),
+    )
   })
 
   it("saves an edit as the settings draft", async () => {

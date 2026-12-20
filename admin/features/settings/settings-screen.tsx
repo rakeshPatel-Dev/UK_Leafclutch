@@ -1,23 +1,32 @@
 "use client"
 
 import { LayoutGroup, motion } from "framer-motion"
+import { EyeOff, Globe2, Send } from "lucide-react"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
-import { EditorActionBar } from "@/components/shared/editor-action-bar"
 import { useRef, useState, type KeyboardEvent } from "react"
+import { useSession } from "@/components/providers/session-provider"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { EditorActionBar } from "@/components/shared/editor-action-bar"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
 import { RevisionLine } from "@/components/shared/revision-line"
 import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
+import { Button } from "@/components/ui/button"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { saveContentDraft } from "@/lib/actions/content"
+import {
+  publishContentRecord,
+  saveContentDraft,
+  submitContentRecord,
+  unpublishContentRecord,
+} from "@/lib/actions/content"
 import type { LoadedSingleton } from "@/lib/api/content"
 import { CONTENT_STATE_TONES, contentState, contentStateLabel } from "@/lib/content-state"
-import { cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
+import { asFormValues, cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
 import type { SettingsTabId } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
@@ -59,9 +68,14 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   })
   const [values, setValues] = useState(() => splitByTab(settings.values))
   const [saved, setSaved] = useState(() => splitByTab(settings.values))
-  const [pending, setPending] = useState(false)
+  const [busy, setBusy] = useState<"save" | "submit" | "publish" | "unpublish" | null>(null)
+  const pending = busy !== null
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const inReviewEdit = useInReviewEdit()
   const { trackResult } = useActionToast()
+  const { role } = useSession()
+  const isAdmin = role === "admin"
   const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
   const verticalTabs = useMediaQuery("(min-width: 1024px)")
@@ -75,7 +89,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   async function save(): Promise<boolean> {
     if (pending) return false
 
-    setPending(true)
+    setBusy("save")
 
     // The unsaved-changes guard saves every dirty tab, so merge them all into
     // the single settings record rather than writing only the active tab.
@@ -92,7 +106,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
       { pending: "Saving settings…", success: "Settings saved" },
     )
 
-    setPending(false)
+    setBusy(null)
 
     if (!result.ok) return false
 
@@ -110,8 +124,106 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
     return true
   }
 
+  async function submitForReview() {
+    if (pending) return
+
+    if (hasDirty && !(await save())) return
+
+    setBusy("submit")
+
+    const result = await trackResult(
+      submitContentRecord({
+        collection: "site-settings",
+        id: settings.record.id,
+        path: "/settings",
+      }),
+      { pending: "Sending settings for review…", success: "Settings sent for review" },
+    )
+
+    setBusy(null)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    setRecord(result.data)
+    setMeta({
+      revision: result.data.revision,
+      updatedBy: result.data.updatedBy,
+      updatedAt: result.data.updatedAt,
+    })
+  }
+
+  async function publish() {
+    if (pending) return
+
+    if (hasDirty && !(await save())) return
+
+    setBusy("publish")
+
+    const result = await trackResult(
+      publishContentRecord({
+        collection: "site-settings",
+        id: settings.record.id,
+        path: "/settings",
+      }),
+      { pending: "Publishing settings…", success: "Settings published" },
+    )
+
+    setBusy(null)
+    setConfirmPublish(false)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    setRecord(result.data)
+    setMeta({
+      revision: result.data.revision,
+      updatedBy: result.data.updatedBy,
+      updatedAt: result.data.updatedAt,
+    })
+  }
+
+  async function unpublish() {
+    if (pending) return
+
+    setBusy("unpublish")
+
+    const result = await trackResult(
+      unpublishContentRecord({
+        collection: "site-settings",
+        id: settings.record.id,
+        path: "/settings",
+      }),
+      { pending: "Unpublishing settings…", success: "Settings unpublished" },
+    )
+
+    setBusy(null)
+    setConfirmUnpublish(false)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    const nextRecord = result.data.record
+    const nextValues = asFormValues(result.data.values)
+
+    setRecord(nextRecord)
+    setVersionId(nextRecord.draft_version_id)
+    setFull(nextValues)
+    setValues(splitByTab(nextValues))
+    setSaved(splitByTab(nextValues))
+    setMeta({
+      revision: nextRecord.revision,
+      updatedBy: nextRecord.updatedBy,
+      updatedAt: nextRecord.updatedAt,
+    })
+  }
+
   function discard() {
-    setValues((current) => ({ ...current, [active]: cloneValues(saved[active]) }))
+    setValues((current) => {
+      const next = { ...current }
+      for (const tab of SETTINGS_TABS) next[tab.id] = cloneValues(saved[tab.id])
+      return next
+    })
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: SettingsTabId) {
@@ -153,10 +265,44 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
             <EditorActionBar
               dirty={hasDirty}
               pending={pending}
-              saving={pending}
+              saving={busy === "save"}
               onDiscard={discard}
               onSave={save}
             />
+            {!isAdmin && state !== "published" && record.draft_state !== "in_review" ? (
+              <Button
+                type="button"
+                variant="warning"
+                disabled={pending}
+                onClick={() => void submitForReview()}
+              >
+                <Send aria-hidden="true" className="size-4" />
+                {busy === "submit" ? "Submitting…" : "Submit for review"}
+              </Button>
+            ) : null}
+            {isAdmin && state !== "published" ? (
+              <Button
+                type="button"
+                variant="success"
+                disabled={pending}
+                onClick={() => setConfirmPublish(true)}
+              >
+                <Globe2 aria-hidden="true" className="size-4" />
+                Publish site settings
+              </Button>
+            ) : null}
+            {isAdmin && record.published_version_id !== null ? (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={pending || hasDirty}
+                title={hasDirty ? "Save or discard your changes first" : undefined}
+                onClick={() => setConfirmUnpublish(true)}
+              >
+                <EyeOff aria-hidden="true" className="size-4" />
+                Unpublish
+              </Button>
+            ) : null}
           </div>
         }
         footer={
@@ -270,6 +416,35 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
       />
 
       <UnsavedChangesGuard dirty={hasDirty} onSave={save} />
+
+      <ConfirmDialog
+        open={confirmPublish}
+        onOpenChange={setConfirmPublish}
+        title="Publish site settings?"
+        description={
+          hasDirty
+            ? "This publishes every site settings tab: Company, Contact, Registration, Opening hours, Footer and SEO defaults. Your unsaved changes are saved first."
+            : "This publishes every site settings tab: Company, Contact, Registration, Opening hours, Footer and SEO defaults."
+        }
+        confirmLabel="Publish site settings"
+        pendingLabel="Publishing…"
+        pending={busy === "publish"}
+        confirmIcon={Globe2}
+        destructive={false}
+        onConfirm={publish}
+      />
+
+      <ConfirmDialog
+        open={confirmUnpublish}
+        onOpenChange={setConfirmUnpublish}
+        title="Unpublish site settings?"
+        description="The whole site settings record leaves the public site until you publish it again. A draft copy of every tab is kept."
+        confirmLabel="Unpublish site settings"
+        pendingLabel="Unpublishing…"
+        pending={pending}
+        confirmIcon={EyeOff}
+        onConfirm={unpublish}
+      />
     </div>
   )
 }
