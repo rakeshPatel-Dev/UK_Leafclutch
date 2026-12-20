@@ -259,8 +259,8 @@ export function ApprovalsScreen({
   return (
     <div className="mx-auto flex w-full flex-col">
       <PageHeader
-        title="Client approvals"
-        description="Written permission to publish a project or a proof item. Publishing needs an active approval on the exact version."
+        title="Approvals"
+        description="Written client approval to publish a project or a proof item. Publishing needs an active approval on the exact version."
         actions={
           isAdmin ? (
             <Button type="button" onClick={() => openDialog("", null)}>
@@ -328,11 +328,11 @@ export function ApprovalsScreen({
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[240px] pl-5">Record</TableHead>
-                  <TableHead className="w-[160px]">Client contact</TableHead>
+                  <TableHead className="w-[160px]">Approved by</TableHead>
                   <TableHead className="w-[220px]">Window</TableHead>
                   <TableHead className="w-[140px]">Days left</TableHead>
                   <TableHead className="w-[180px]">Evidence</TableHead>
-                  <TableHead className="w-[140px]">State</TableHead>
+                  <TableHead className="w-[140px]">Status</TableHead>
                   {isAdmin ? <TableHead className="w-28 pr-5" /> : null}
                 </TableRow>
               </TableHeader>
@@ -450,7 +450,7 @@ export function ApprovalsScreen({
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {selected.approval ? (
                   <>
-                    <DetailSection title="Permission">
+                    <DetailSection title="Approval">
                       <DetailRows>
                         <DetailRow label="Approved by">{selected.approval.approved_by}</DetailRow>
                         <DetailRow label="Approved on">
@@ -498,8 +498,7 @@ export function ApprovalsScreen({
 
                     <DetailSection>
                       <p className="rounded-lg bg-muted/40 p-4 text-sm text-pretty text-muted-foreground">
-                        The permission is stored privately and opens through a short-lived signed
-                        link.
+                        Evidence is stored privately and opens through a short-lived signed link.
                       </p>
                     </DetailSection>
                   </>

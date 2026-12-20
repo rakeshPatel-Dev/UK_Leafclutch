@@ -5,7 +5,7 @@ import { ApprovalsScreen } from "@/features/approvals/approvals-screen"
 import { listApprovals, loadApprovalTargets } from "@/lib/api/approvals"
 import { listMedia } from "@/lib/api/media"
 
-export const metadata: Metadata = { title: "Client approvals" }
+export const metadata: Metadata = { title: "Approvals" }
 export const instant = false
 
 type ApprovalsPageProps = {

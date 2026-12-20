@@ -27,7 +27,7 @@ export function ExpiryMeter({ days, className }: { days: number | null; classNam
   return (
     <span className={cn("flex w-full max-w-32 flex-col gap-1", className)}>
       <span className="text-sm text-muted-foreground tabular-nums">
-        {days <= 0 ? "Lapsed" : `${days} ${days === 1 ? "day" : "days"}`}
+        {days <= 0 ? "Expired" : `${days} ${days === 1 ? "day" : "days"}`}
       </span>
       <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
         <span className={cn("block h-full rounded-full", tone, barWidth(days))} />

@@ -85,7 +85,7 @@ describe("the approvals queue", () => {
   it("heads the screen and offers to record an approval to an Admin", () => {
     renderScreen()
 
-    expect(screen.getByRole("heading", { name: "Client approvals" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Approvals" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Record approval/ })).toBeInTheDocument()
   })
 

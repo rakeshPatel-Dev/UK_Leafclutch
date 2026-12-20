@@ -287,7 +287,7 @@ export function ApprovalDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="approval-by" className="gap-1">
-                  Client contact
+                  Approved by
                   <RequiredMark />
                 </Label>
                 <Input
@@ -296,7 +296,7 @@ export function ApprovalDialog({
                   value={approvedBy}
                   maxLength={200}
                   required
-                  placeholder="Who gave the permission"
+                  placeholder="Client representative who approved"
                   onChange={(event) => setApprovedBy(event.target.value)}
                 />
                 <datalist id="approval-contacts">
@@ -343,7 +343,7 @@ export function ApprovalDialog({
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {expiresOn ? `Expires ${formatDate(expiresOn)}` : "The permission has no expiry."}
+                  {expiresOn ? `Expires ${formatDate(expiresOn)}` : "This approval has no expiry."}
                 </p>
               )}
               {expiresBeforeStart ? (
@@ -396,7 +396,7 @@ export function ApprovalDialog({
               <div className="max-h-40 overflow-y-auto rounded-lg border">
                 {matchingFiles.length === 0 ? (
                   <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    No private files yet. Upload the permission above.
+                    No private files yet. Upload evidence above.
                   </p>
                 ) : (
                   matchingFiles.map((file) => {
@@ -432,8 +432,7 @@ export function ApprovalDialog({
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
-                The signed permission or email, stored privately. Only private files can be
-                attached.
+                The signed approval or email, stored privately. Only private files can be attached.
               </p>
             </div>
 

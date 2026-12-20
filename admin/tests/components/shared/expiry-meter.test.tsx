@@ -13,13 +13,13 @@ describe("ExpiryMeter", () => {
   it("reads a lapsed window from a negative day count", () => {
     render(<ExpiryMeter days={-3} />)
 
-    expect(screen.getByText("Lapsed")).toBeInTheDocument()
+    expect(screen.getByText("Expired")).toBeInTheDocument()
   })
 
   it("treats today as lapsed", () => {
     render(<ExpiryMeter days={0} />)
 
-    expect(screen.getByText("Lapsed")).toBeInTheDocument()
+    expect(screen.getByText("Expired")).toBeInTheDocument()
   })
 
   it("counts the remaining days in the singular and plural", () => {

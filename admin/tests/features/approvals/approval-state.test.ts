@@ -131,6 +131,6 @@ describe("approval presentation", () => {
     expect(STATE_META.needs_approval).toEqual({ label: "Needs approval", tone: "warning" })
     expect(STATE_META.expiring).toEqual({ label: "Expiring soon", tone: "info" })
     expect(STATE_META.active).toEqual({ label: "Active", tone: "success" })
-    expect(STATE_META.inactive).toEqual({ label: "Lapsed", tone: "neutral" })
+    expect(STATE_META.inactive).toEqual({ label: "Expired", tone: "neutral" })
   })
 })

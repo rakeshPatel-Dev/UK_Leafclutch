@@ -299,7 +299,7 @@ export function ProjectsScreen({
                     {state !== "published" ? (
                       approvalActive ? (
                         <Chip tone="success" dot>
-                          Approved
+                          Active
                         </Chip>
                       ) : isAdmin ? (
                         <Link
@@ -340,9 +340,7 @@ export function ProjectsScreen({
                         variant="success"
                         size="sm"
                         disabled={pending || approvalBlocked}
-                        title={
-                          approvalBlocked ? "Record an active client approval first" : undefined
-                        }
+                        title={approvalBlocked ? "Record a client approval first" : undefined}
                         onClick={() => publish(record)}
                       >
                         <Globe2 aria-hidden="true" className="size-4" />
@@ -399,7 +397,7 @@ export function ProjectsScreen({
                         )}
                       >
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                        Client approved
+                        Active
                       </span>
                     ) : isAdmin ? (
                       <Link
@@ -410,7 +408,7 @@ export function ProjectsScreen({
                         )}
                       >
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                        Needs client approval
+                        Needs approval
                       </Link>
                     ) : null
                   ) : null}
@@ -474,7 +472,7 @@ export function ProjectsScreen({
         }}
         title="Unpublish this project?"
         description="It leaves the public site until you publish it again. A draft copy is kept."
-        confirmLabel="Unpublish"
+        confirmLabel="Unpublish project"
         pendingLabel="Unpublishing…"
         pending={pending}
         confirmIcon={EyeOff}

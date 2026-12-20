@@ -9,9 +9,9 @@ export type ApprovalFilter = TargetState | "all"
 
 export const APPROVAL_FILTERS: { value: ApprovalFilter; label: string }[] = [
   { value: "needs_approval", label: "Needs approval" },
-  { value: "expiring", label: "Expiring" },
+  { value: "expiring", label: "Expiring soon" },
   { value: "active", label: "Active" },
-  { value: "inactive", label: "Lapsed" },
+  { value: "inactive", label: "Expired" },
   { value: "all", label: "All" },
 ]
 
@@ -19,7 +19,7 @@ export const STATE_META: Record<TargetState, { label: string; tone: Tone }> = {
   needs_approval: { label: "Needs approval", tone: "warning" },
   expiring: { label: "Expiring soon", tone: "info" },
   active: { label: "Active", tone: "success" },
-  inactive: { label: "Lapsed", tone: "neutral" },
+  inactive: { label: "Expired", tone: "neutral" },
 }
 
 /** The live approval for one version; the newest unrevoked record wins. */
