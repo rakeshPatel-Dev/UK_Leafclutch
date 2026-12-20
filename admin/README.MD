@@ -38,18 +38,96 @@ depends on).
 
 ---
 
-## Getting started
+## Running the admin locally
+
+Prerequisites:
+
+- Node.js 26 and npm 12 (the versions this repository is developed with).
+- For the full stack: the FastAPI backend running locally (default `http://localhost:8000`) and a configured Supabase project. The backend contract lives in `Backend/docs/api.md` and `Backend/docs/openapi.yaml`.
+- For the preview mode: neither the backend nor Supabase is required.
+
+Run all commands below from `admin/`.
+
+### Option A — Preview mode (no Supabase, no backend)
+
+Preview mode uses local fixtures and the stub API in `e2e/stub-api.mjs`. Start the stub and the Next.js dev server in two terminals:
 
 ```bash
+# Terminal 1 — stub API on http://127.0.0.1:8099
 cd admin
-npm install
-cp .env.example .env.local   # then fill in Supabase and API values
-npm run dev                  # http://localhost:3000
+node e2e/stub-api.mjs
 ```
 
-Required for a real session: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
-`API_ORIGIN`, `APP_BASE_URL`, and `BFF_SESSION_SECRET` (32+ characters) in
-production. Without Supabase, set `AUTH_PREVIEW=1` to browse with fixtures.
+```bash
+# Terminal 2 — admin dev server on http://localhost:3000
+cd admin
+npm install
+AUTH_PREVIEW=1 \
+AUTH_PREVIEW_API_TOKEN=preview-session-token \
+API_ORIGIN=http://127.0.0.1:8099 \
+APP_BASE_URL=http://localhost:3000 \
+SUPABASE_URL= \
+SUPABASE_PUBLISHABLE_KEY= \
+npm run dev
+```
+
+Open `http://localhost:3000/login` and choose **Preview the panel with sample data**.
+
+Notes:
+
+- `AUTH_PREVIEW=1` is ignored in production and whenever `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are configured. Blank the Supabase values in the shell (as above) if your `.env.local` has them set.
+- A preview session has no Supabase session, so it can only reach the API when `AUTH_PREVIEW_API_TOKEN` is set. The stub API accepts any non-empty token.
+- Preview mode is for local browsing only; it is not real authentication.
+
+### Option B — Real local stack (Supabase + FastAPI)
+
+1. Start the FastAPI backend locally (default `http://localhost:8000`).
+2. Install dependencies and create the local environment file:
+
+   ```bash
+   cd admin
+   npm install
+   cp .env.example .env.local
+   ```
+
+3. Fill in `.env.local`:
+
+   | Variable                   | Local value                                                                                |
+   | -------------------------- | ------------------------------------------------------------------------------------------ |
+   | `API_ORIGIN`               | `http://localhost:8000` (your FastAPI origin)                                              |
+   | `APP_BASE_URL`             | `http://localhost:3000`                                                                    |
+   | `SUPABASE_URL`             | Your Supabase project URL                                                                  |
+   | `SUPABASE_PUBLISHABLE_KEY` | Your Supabase publishable key                                                              |
+   | `BFF_SESSION_SECRET`       | At least 32 characters (required in production; local development has a dev-only fallback) |
+   | `BFF_SHARED_SECRET`        | Shared with the backend for auth audit events                                              |
+   | `AUTH_PREVIEW`             | `0`                                                                                        |
+   | `SUPABASE_PUBLIC_BUCKET`   | Optional; defaults to `site-media`                                                         |
+
+   Keep all of these server-only: never prefix a Supabase key or secret with `NEXT_PUBLIC_`.
+
+4. Start the app and open `http://localhost:3000/login`:
+
+   ```bash
+   npm run dev
+   ```
+
+   Sign in with a staff account. The first sign-in enrols an authenticator app (TOTP); the role comes from `GET /auth/me`. Supabase Auth setup, redirect URLs and session behaviour are described in `docs/auth/AUTH.md`.
+
+### Run the end-to-end suite
+
+```bash
+npx playwright install chromium   # once, if the browser is missing
+npm run e2e
+```
+
+`npm run e2e` starts the stub API on port `8099` and `next dev` on port `3100` with preview auth. Set `PORT` or `STUB_API_PORT` to change the ports, or set `PLAYWRIGHT_BASE_URL` to test an already-running server instead (this skips both local servers).
+
+### Common local issues
+
+- **"Authentication is not configured" on `/login`**: `SUPABASE_URL` or `SUPABASE_PUBLISHABLE_KEY` is missing. For preview mode, set `AUTH_PREVIEW=1` and blank both Supabase values.
+- **The dashboard or lists fail to load**: the FastAPI backend is not running at `API_ORIGIN`, or in preview mode `AUTH_PREVIEW_API_TOKEN` is unset.
+- **Port already in use**: run `npm run dev -- --port 3001` and set `APP_BASE_URL=http://localhost:3001` to match.
+- **Do not commit `.env.local`** — only `.env.example` is tracked.
 
 ### Scripts
 
