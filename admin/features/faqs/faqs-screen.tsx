@@ -28,7 +28,6 @@ import {
   Globe2,
   GripVertical,
   History,
-  Loader2,
   MessageCircleQuestion,
   MoreHorizontal,
   Pencil,
@@ -49,13 +48,13 @@ import { DetailSection } from "@/components/shared/detail-panel"
 import { EditorActionBar } from "@/components/shared/editor-action-bar"
 import { EmptyState } from "@/components/shared/empty-state"
 import { FilterPill } from "@/components/shared/filter-pill"
-import { InlineAlert } from "@/components/shared/inline-alert"
 import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
 import { PageHeader } from "@/components/shared/page-header"
 import { RevisionHistoryButton } from "@/components/shared/revision-line"
 import { SearchInput } from "@/components/shared/search-input"
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { VersionList } from "@/features/content/version-list"
+import { useVersionSnapshot, VersionSnapshotDialog } from "@/features/content/version-snapshot"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -81,7 +80,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { FAQ_FIELDS } from "@/config/faq-fields"
-import { FieldGroupForm } from "@/features/content/field-group-form"
 import { FieldRenderer } from "@/features/content/field-renderer"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useInReviewEdit } from "@/hooks/use-in-review-edit"
@@ -89,7 +87,6 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import {
   createContentRecord,
   deleteContentRecord,
-  loadContentVersion,
   loadContentVersions,
   publishContentRecord,
   reorderContentRecords,
@@ -99,7 +96,7 @@ import {
   unpublishContentRecord,
 } from "@/lib/actions/content"
 import type { LoadedCollection } from "@/lib/api/content"
-import type { ContentVersion, ContentVersionSummary } from "@/lib/api/types"
+import type { ContentVersionSummary } from "@/lib/api/types"
 import {
   CONTENT_STATE_TONES,
   contentState,
@@ -107,15 +104,7 @@ import {
   type ContentRecord,
   type ContentState,
 } from "@/lib/content-state"
-import {
-  asFormValues,
-  asString,
-  cloneValues,
-  getFieldValue,
-  isSameValues,
-  setFieldValue,
-} from "@/lib/forms"
-import { formatDateTime } from "@/lib/time"
+import { asString, cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
@@ -291,11 +280,12 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
   const [versions, setVersions] = useState<ContentVersionSummary[]>([])
   const [versionsLoading, setVersionsLoading] = useState(false)
   const [versionsError, setVersionsError] = useState<string | null>(null)
-  const [snapshotVersion, setSnapshotVersion] = useState<ContentVersion | null>(null)
-  const [snapshotPrevious, setSnapshotPrevious] = useState<ContentVersion | null>(null)
-  const [snapshotLoading, setSnapshotLoading] = useState(false)
-  const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const reduceMotion = useReducedMotion()
+  const versionSnapshot = useVersionSnapshot({
+    collection: "faqs",
+    recordId: historyFor?.id,
+    versions,
+  })
   const { trackResult } = useActionToast()
   const { role } = useSession()
   const inReviewEdit = useInReviewEdit()
@@ -586,40 +576,9 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     setVersions(result.data)
   }
 
-  async function openVersion(versionId: string) {
-    if (!historyFor) return
-
-    const summary = versions.find((version) => version.id === versionId)
-    const previousSummary = versions
-      .filter((version) => summary && version.version_number < summary.version_number)
-      .sort((left, right) => right.version_number - left.version_number)[0]
-
+  function openVersion(versionId: string) {
     setHistoryFor(null)
-    setSnapshotVersion(null)
-    setSnapshotPrevious(null)
-    setSnapshotError(null)
-    setSnapshotLoading(true)
-
-    const [result, previousResult] = await Promise.all([
-      loadContentVersion({ collection: "faqs", id: historyFor.id, versionId }),
-      previousSummary
-        ? loadContentVersion({
-            collection: "faqs",
-            id: historyFor.id,
-            versionId: previousSummary.id,
-          })
-        : Promise.resolve(null),
-    ])
-
-    setSnapshotLoading(false)
-
-    if (!result.ok) {
-      setSnapshotError(result.message)
-      return
-    }
-
-    setSnapshotVersion(result.data)
-    setSnapshotPrevious(previousResult?.ok ? previousResult.data : null)
+    void versionSnapshot.open(versionId)
   }
 
   async function restore(versionId: string) {
@@ -647,13 +606,6 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     setValues((current) => ({ ...current, [next.id]: nextValues }))
     if (selectedId === next.id) setDraft(cloneValues(nextValues))
     setHistoryFor(null)
-  }
-
-  function closeSnapshot() {
-    setSnapshotVersion(null)
-    setSnapshotPrevious(null)
-    setSnapshotError(null)
-    setSnapshotLoading(false)
   }
 
   function stateAction(record: ContentRecord, disabled = false): ReactNode {
@@ -1087,55 +1039,15 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={snapshotLoading || snapshotVersion !== null || snapshotError !== null}
-        onOpenChange={(next) => {
-          if (!next) closeSnapshot()
-        }}
-      >
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {snapshotVersion ? `Version ${snapshotVersion.version_number}` : "Version snapshot"}
-            </DialogTitle>
-            <DialogDescription>
-              {snapshotVersion
-                ? `${snapshotVersion.created_by?.name ?? "Unknown"} · ${formatDateTime(snapshotVersion.created_at)}. Read-only.`
-                : "Read-only snapshot of the saved version."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-[min(65vh,32rem)] overflow-y-auto rounded-2xl bg-card">
-            {snapshotLoading ? (
-              <p className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                Loading snapshot…
-              </p>
-            ) : snapshotError ? (
-              <InlineAlert className="m-4">{snapshotError}</InlineAlert>
-            ) : snapshotVersion ? (
-              <fieldset disabled className="min-w-0">
-                <FieldGroupForm
-                  groups={FAQ_FIELDS}
-                  values={asFormValues(snapshotVersion.data)}
-                  previousValues={
-                    snapshotPrevious ? asFormValues(snapshotPrevious.data) : undefined
-                  }
-                  idPrefix={`faq-version-${snapshotVersion.version_number}`}
-                  onChange={() => {}}
-                />
-              </fieldset>
-            ) : null}
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={closeSnapshot}>
-              <X aria-hidden="true" className="size-4" />
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <VersionSnapshotDialog
+        version={versionSnapshot.version}
+        previous={versionSnapshot.previous}
+        loading={versionSnapshot.loading}
+        error={versionSnapshot.error}
+        groups={FAQ_FIELDS}
+        idPrefix="faq-version"
+        onClose={versionSnapshot.close}
+      />
     </div>
   )
 }

@@ -33,7 +33,6 @@ import {
   Globe2,
   GripVertical,
   History,
-  Loader2,
   MoreHorizontal,
   PanelLeftClose,
   Plus,
@@ -78,6 +77,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { FieldGroupForm } from "@/features/content/field-group-form"
 import { VersionList } from "@/features/content/version-list"
+import { useVersionSnapshot, VersionSnapshotDialog } from "@/features/content/version-snapshot"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
@@ -85,7 +85,6 @@ import {
   approveLegalPageRecord,
   createContentRecord,
   deleteContentRecord,
-  loadContentVersion,
   loadContentVersions,
   publishContentRecord,
   reorderContentRecords,
@@ -94,7 +93,7 @@ import {
   submitContentRecord,
   unpublishContentRecord,
 } from "@/lib/actions/content"
-import type { Collection, ContentVersion, ContentVersionSummary } from "@/lib/api/types"
+import type { Collection, ContentVersionSummary } from "@/lib/api/types"
 import {
   CONTENT_STATE_TONES as CONTENT_TONES,
   contentState,
@@ -103,7 +102,6 @@ import {
   type ContentState,
 } from "@/lib/content-state"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
-import { formatDateTime } from "@/lib/time"
 import type { FieldGroup, FieldOption } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 import { toneText } from "@/lib/tone"
@@ -365,10 +363,6 @@ export function CollectionScreen({
   const [versionsError, setVersionsError] = useState<string | null>(null)
   const [loadingVersions, setLoadingVersions] = useState(false)
   const [loadedHistoryKey, setLoadedHistoryKey] = useState<string | null>(null)
-  const [snapshotVersion, setSnapshotVersion] = useState<ContentVersion | null>(null)
-  const [snapshotPrevious, setSnapshotPrevious] = useState<ContentVersion | null>(null)
-  const [snapshotLoading, setSnapshotLoading] = useState(false)
-  const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const reduceMotion = useReducedMotion()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -406,6 +400,11 @@ export function CollectionScreen({
     records: Object.fromEntries(views.map((entry) => [entry.id, viewState[entry.id].records])),
     values: Object.fromEntries(views.map((entry) => [entry.id, viewState[entry.id].values])),
   }
+  const versionSnapshot = useVersionSnapshot({
+    collection: view.collection,
+    recordId,
+    versions,
+  })
 
   useEffect(() => {
     if (!settling) return
@@ -729,51 +728,13 @@ export function CollectionScreen({
     void loadHistory()
   }
 
-  async function openVersion(versionId: string) {
-    if (!record) return
-
+  function openVersion(versionId: string) {
     setHistoryOpen(false)
-    setSnapshotVersion(null)
-    setSnapshotPrevious(null)
-    setSnapshotError(null)
-    setSnapshotLoading(true)
-
-    const summary = versions.find((version) => version.id === versionId)
-    const previousSummary = versions
-      .filter((version) => summary && version.version_number < summary.version_number)
-      .sort((left, right) => right.version_number - left.version_number)[0]
-
-    const [result, previousResult] = await Promise.all([
-      loadContentVersion({ collection: view.collection, id: record.id, versionId }),
-      previousSummary
-        ? loadContentVersion({
-            collection: view.collection,
-            id: record.id,
-            versionId: previousSummary.id,
-          })
-        : Promise.resolve(null),
-    ])
-
-    setSnapshotLoading(false)
-
-    if (!result.ok) {
-      setSnapshotError(result.message)
-      return
-    }
-
-    setSnapshotVersion(result.data)
-    setSnapshotPrevious(previousResult?.ok ? previousResult.data : null)
-  }
-
-  function closeVersion() {
-    setSnapshotVersion(null)
-    setSnapshotPrevious(null)
-    setSnapshotError(null)
-    setSnapshotLoading(false)
+    void versionSnapshot.open(versionId)
   }
 
   function backFromVersion() {
-    closeVersion()
+    versionSnapshot.close()
 
     if (showList) setHistoryOpen(true)
   }
@@ -1626,57 +1587,16 @@ export function CollectionScreen({
         </Dialog>
       ) : null}
 
-      <Dialog
-        open={snapshotLoading || snapshotVersion !== null || snapshotError !== null}
-        onOpenChange={(next) => {
-          if (!next) closeVersion()
-        }}
-      >
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {snapshotVersion ? `Version ${snapshotVersion.version_number}` : "Version snapshot"}
-            </DialogTitle>
-            <DialogDescription>
-              {snapshotVersion
-                ? `${snapshotVersion.created_by?.name ?? "Unknown"} · ${formatDateTime(snapshotVersion.created_at)}. Read-only.`
-                : "Read-only snapshot of the saved version."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-[min(65vh,32rem)] overflow-y-auto rounded-2xl bg-card">
-            {snapshotLoading ? (
-              <p className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                Loading snapshot…
-              </p>
-            ) : snapshotError ? (
-              <InlineAlert className="m-4">{snapshotError}</InlineAlert>
-            ) : snapshotVersion ? (
-              <fieldset disabled className="min-w-0">
-                <FieldGroupForm
-                  groups={view.groups(snapshot)}
-                  values={snapshotVersion.data as FormValues}
-                  previousValues={snapshotPrevious?.data as FormValues | undefined}
-                  idPrefix={`version-${snapshotVersion.version_number}`}
-                  onChange={() => {}}
-                />
-              </fieldset>
-            ) : null}
-          </div>
-
-          <DialogFooter className="sm:justify-between">
-            <Button type="button" variant="ghost" onClick={backFromVersion}>
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              Back
-            </Button>
-            <Button type="button" variant="ghost" onClick={closeVersion}>
-              <X aria-hidden="true" className="size-4" />
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <VersionSnapshotDialog
+        version={versionSnapshot.version}
+        previous={versionSnapshot.previous}
+        loading={versionSnapshot.loading}
+        error={versionSnapshot.error}
+        groups={view.groups(snapshot)}
+        idPrefix="version"
+        onClose={versionSnapshot.close}
+        onBack={backFromVersion}
+      />
     </div>
   )
 }
