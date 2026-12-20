@@ -49,11 +49,13 @@ beforeEach(() => {
 })
 
 describe("site settings", () => {
-  it("heads the screen with the active tab and its state", () => {
+  it("heads the screen as one settings record and describes the active tab", () => {
     render(<SettingsScreen settings={settings()} />)
 
-    expect(screen.getByRole("heading", { name: FIRST.title })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Site settings" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: FIRST.title })).toHaveAttribute("aria-selected", "true")
     expect(screen.getByText(FIRST.description)).toBeInTheDocument()
+    expect(screen.getByText("Draft")).toBeInTheDocument()
     expect(screen.getByText(/Version 3/)).toBeInTheDocument()
   })
 
@@ -79,7 +81,8 @@ describe("site settings", () => {
 
     await userEvent.click(screen.getByRole("tab", { name: new RegExp(SECOND.title) }))
 
-    expect(screen.getByRole("heading", { name: SECOND.title })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: SECOND.title })).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByText(SECOND.description)).toBeInTheDocument()
   })
 
   it("saves an edit as the settings draft", async () => {

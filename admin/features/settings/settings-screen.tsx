@@ -47,21 +47,6 @@ function splitByTab(full: FormValues): Record<SettingsTabId, FormValues> {
   ) as Record<SettingsTabId, FormValues>
 }
 
-function isFilled(value: unknown): boolean {
-  if (value === undefined || value === null) return false
-  if (typeof value === "string") return value.trim().length > 0
-  if (Array.isArray(value)) return value.length > 0
-  return true
-}
-
-function tabComplete(tab: SettingsTab, values: FormValues): boolean {
-  return tab.groups.every((group) =>
-    group.fields
-      .filter((field) => field.required || field.requiredAtPublish)
-      .every((field) => isFilled(getFieldValue(values, field.name))),
-  )
-}
-
 export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
   const [full, setFull] = useState(() => cloneValues(settings.values))
@@ -159,14 +144,14 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
       <PageHeader
-        title={activeTab.title}
-        description={activeTab.description}
+        title="Site settings"
+        description="Company, contact, registration, opening hours, footer and SEO defaults."
         badge={contentStateLabel(state)}
         badgeTone={CONTENT_STATE_TONES[state]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <EditorActionBar
-              dirty={dirty[active]}
+              dirty={hasDirty}
               pending={pending}
               saving={pending}
               onDiscard={discard}
@@ -220,24 +205,18 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
                     >
                       {selected ? <TabIndicator layoutId="settings-tab-pill" /> : null}
                       <span className="relative z-10">{tab.title}</span>
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "absolute bottom-1 left-1/2 z-10 h-0.75 w-4 -translate-x-1/2 rounded-full lg:top-1/2 lg:bottom-auto lg:left-2 lg:h-4 lg:w-0.75 lg:translate-x-0 lg:-translate-y-1/2",
-                          dirty[tab.id]
-                            ? "bg-warning"
-                            : tabComplete(tab, values[tab.id])
-                              ? "bg-success"
-                              : "bg-border",
-                        )}
-                      />
-                      <span className="sr-only">
-                        {dirty[tab.id]
-                          ? "Unsaved changes"
-                          : tabComplete(tab, values[tab.id])
-                            ? "Complete"
-                            : "Incomplete"}
-                      </span>
+                      {dirty[tab.id] ? (
+                        <>
+                          <motion.span
+                            aria-hidden="true"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+                            className="absolute bottom-1 left-1/2 z-10 h-0.75 w-4 -translate-x-1/2 rounded-full bg-warning lg:top-1/2 lg:bottom-auto lg:left-2 lg:h-4 lg:w-0.75 lg:translate-x-0 lg:-translate-y-1/2"
+                          />
+                          <span className="sr-only">Unsaved changes</span>
+                        </>
+                      ) : null}
                     </button>
                   )
                 })}
@@ -247,6 +226,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         </div>
 
         <div className="min-w-0">
+          {activeTab.description ? (
+            <p className="mb-6 max-w-[62ch] text-sm text-pretty text-muted-foreground">
+              {activeTab.description}
+            </p>
+          ) : null}
           <motion.div
             key={active}
             role="tabpanel"
