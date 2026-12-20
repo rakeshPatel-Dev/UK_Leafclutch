@@ -220,7 +220,7 @@ export function ServicesScreen({
     <div className="mx-auto flex w-full flex-col">
       <PageHeader
         title="Services"
-        description="The capabilities the site offers, with the category each one belongs to."
+        description="The services the site offers, with the category each one belongs to."
         actions={
           <>
             <Button type="button" variant="outline" onClick={() => setCategoriesOpen(true)}>
@@ -485,8 +485,8 @@ export function ServicesScreen({
           if (!next) setConfirmDelete(null)
         }}
         title="Delete this service?"
-        description="It is removed from the admin and cannot be recovered. Publish state and version history go with it."
-        confirmLabel="Delete"
+        description="It is removed from the admin panel and cannot be recovered. Publish state and version history go with it."
+        confirmLabel="Delete service"
         pendingLabel="Deleting…"
         pending={pending}
         confirmIcon={Trash2}

@@ -48,8 +48,8 @@ export function SectionItemsField({
   const records = pickers[field.itemKind]
   const maxItems = field.maxItems ?? records.length
   const selectedIds = new Set(refs.map((ref) => ref.item_id))
-  const recordLabel = field.itemKind.replaceAll("_", " ")
   const source = contentSourceForKind(field.itemKind)
+  const recordLabel = source.singular
 
   function toggle(recordId: string) {
     if (selectedIds.has(recordId)) {

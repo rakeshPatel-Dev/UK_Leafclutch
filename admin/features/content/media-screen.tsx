@@ -875,9 +875,9 @@ export function MediaScreen({
       <ConfirmDialog
         open={confirmBulkDelete}
         onOpenChange={setConfirmBulkDelete}
-        title={`Delete ${selectedIds.length} ${selectedIds.length === 1 ? "file" : "files"}?`}
+        title={`Delete ${selectedIds.length} media ${selectedIds.length === 1 ? "file" : "files"}?`}
         description="They leave the library and can no longer be used. Files still referenced by content cannot be deleted."
-        confirmLabel={`Delete ${selectedIds.length}`}
+        confirmLabel={`Delete ${selectedIds.length} media ${selectedIds.length === 1 ? "file" : "files"}`}
         pendingLabel="Deleting…"
         pending={pending}
         confirmIcon={Trash2}
@@ -983,9 +983,9 @@ export function MediaScreen({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete this file?"
+        title="Delete this media file?"
         description="It leaves the library and can no longer be used. Files still referenced by content cannot be deleted."
-        confirmLabel="Delete"
+        confirmLabel="Delete media file"
         pendingLabel="Deleting…"
         pending={pending}
         confirmIcon={Trash2}

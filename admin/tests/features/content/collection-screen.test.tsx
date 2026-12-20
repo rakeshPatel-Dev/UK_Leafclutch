@@ -229,7 +229,7 @@ describe("a collection with a record", () => {
   it("shows the saved revision and who last touched it", () => {
     renderScreen({ records: [faq], values: { r1: { question: "How long does it take?" } } })
 
-    expect(screen.getByText(/Revision 2/)).toBeInTheDocument()
+    expect(screen.getByText(/Version 2/)).toBeInTheDocument()
     expect(screen.getByText(/Sandesh Thapa/)).toBeInTheDocument()
   })
 

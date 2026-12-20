@@ -53,11 +53,11 @@ describe("VersionList", () => {
     expect(screen.getByText(/Saving a draft creates the first version/)).toBeInTheDocument()
   })
 
-  it("lists every version with its author and marks the live one", () => {
+  it("lists every version with its author and marks the published one", () => {
     render(<VersionList {...props()} />)
 
     expect(screen.getByText("Version 3")).toBeInTheDocument()
-    expect(screen.getByText("Live")).toBeInTheDocument()
+    expect(screen.getByText("Published")).toBeInTheDocument()
     expect(screen.getAllByText(/Sandesh Thapa/)).toHaveLength(3)
   })
 
@@ -71,19 +71,19 @@ describe("VersionList", () => {
     expect(screen.getByText(/Unknown/)).toBeInTheDocument()
   })
 
-  it("marks the current draft as the working copy", () => {
+  it("marks the current draft", () => {
     render(<VersionList {...props()} />)
 
-    expect(screen.getByText("Working copy")).toBeInTheDocument()
+    expect(screen.getByText("Draft")).toBeInTheDocument()
   })
 
-  it("does not mark the live version as a working copy", () => {
+  it("does not mark the published version as a draft", () => {
     render(<VersionList {...props({ draftVersionId: "v3" })} />)
 
-    expect(screen.queryByText("Working copy")).not.toBeInTheDocument()
+    expect(screen.queryByText("Draft")).not.toBeInTheDocument()
   })
 
-  it("only offers restore for versions older than the live one", async () => {
+  it("only offers restore for versions older than the published one", async () => {
     const onRestore = vi.fn()
     render(<VersionList {...props({ onRestore })} />)
 
@@ -105,7 +105,7 @@ describe("VersionList", () => {
   it("says only older versions can be restored when none is", () => {
     render(<VersionList {...props({ versions: [version(1)], publishedVersionId: "v1" })} />)
 
-    expect(screen.getByText(/Only versions older than the live version/)).toBeInTheDocument()
+    expect(screen.getByText(/Only versions older than the published version/)).toBeInTheDocument()
   })
 
   it("hides restore entirely from a reader without the role", () => {

@@ -54,7 +54,7 @@ describe("site settings", () => {
 
     expect(screen.getByRole("heading", { name: FIRST.title })).toBeInTheDocument()
     expect(screen.getByText(FIRST.description)).toBeInTheDocument()
-    expect(screen.getByText(/Revision 3/)).toBeInTheDocument()
+    expect(screen.getByText(/Version 3/)).toBeInTheDocument()
   })
 
   it("offers a tab for every settings section", () => {

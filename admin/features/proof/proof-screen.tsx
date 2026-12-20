@@ -46,8 +46,8 @@ function buildViews(proof: LoadedCollection): CollectionViewConfig[] {
       id: "figures",
       collection: "proof-items",
       path: "/proof",
-      label: "Figures",
-      singular: "figure",
+      label: "Proof figures",
+      singular: "proof figure",
       requiresApproval: true,
       records: figures.records,
       values: figures.values,
@@ -56,7 +56,7 @@ function buildViews(proof: LoadedCollection): CollectionViewConfig[] {
         `${asString(payload(values).value)} ${asString(payload(values).label)} ${asString(payload(values).context)}`,
       description: (id, snapshot) => {
         const data = payload(snapshot.values.figures?.[id])
-        return asString(data.context) || "A figure in the proof strip."
+        return asString(data.context) || "A proof figure in the proof strip."
       },
       groups: () => PROOF_GROUPS.figure,
       meta: (id, snapshot) => asString(payload(snapshot.values.figures?.[id]).value),
@@ -66,7 +66,12 @@ function buildViews(proof: LoadedCollection): CollectionViewConfig[] {
         values: {
           collection: "proof-items",
           media_id: null,
-          payload: { kind: "figure", value: "Not set", label: "Untitled figure", context: null },
+          payload: {
+            kind: "figure",
+            value: "Not set",
+            label: "Untitled proof figure",
+            context: null,
+          },
         },
       }),
     },
@@ -111,8 +116,8 @@ function buildViews(proof: LoadedCollection): CollectionViewConfig[] {
       id: "logos",
       collection: "proof-items",
       path: "/proof",
-      label: "Logos",
-      singular: "logo",
+      label: "Client logos",
+      singular: "client logo",
       requiresApproval: true,
       records: logos.records,
       values: logos.values,
@@ -129,7 +134,7 @@ function buildViews(proof: LoadedCollection): CollectionViewConfig[] {
         values: {
           collection: "proof-items",
           media_id: null,
-          payload: { kind: "logo", organisation_name: "Untitled logo", website_url: null },
+          payload: { kind: "logo", organisation_name: "Untitled client logo", website_url: null },
         },
       }),
     },

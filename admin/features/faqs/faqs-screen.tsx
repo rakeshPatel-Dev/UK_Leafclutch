@@ -136,7 +136,7 @@ const STATE_NOTES: Record<ContentState, string> = {
   draft: "Not published",
   in_review: "Waiting for review",
   published: "Shown on the landing page",
-  unpublished_changes: "Newer draft than the live version",
+  unpublished_changes: "Newer draft than the published version",
 }
 
 const SHEET_GROUP = FAQ_FIELDS.find((group) =>
@@ -790,7 +790,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     <div className="mx-auto flex w-full flex-col">
       <PageHeader
         title="FAQs"
-        description="The questions shown in the landing page FAQ section. Only published ones appear on the site."
+        description="The FAQs shown in the landing page FAQ section. Only published ones appear on the site."
         actions={
           <Button
             type="button"
@@ -800,7 +800,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
             onClick={add}
           >
             <Plus aria-hidden="true" className="size-4" />
-            {busy === "create" ? "Creating…" : "New question"}
+            {busy === "create" ? "Creating…" : "New FAQ"}
           </Button>
         }
       />
@@ -809,7 +809,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <SearchInput
             value={query}
-            label="Search questions"
+            label="Search FAQs"
             className="max-w-xs min-w-0"
             onChange={setQuery}
           />
@@ -829,8 +829,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
           </div>
         </div>
         <p className="text-sm text-muted-foreground tabular-nums">
-          {records.length} {records.length === 1 ? "question" : "questions"} · {counts.published}{" "}
-          published
+          {records.length} {records.length === 1 ? "FAQ" : "FAQs"} · {counts.published} published
         </p>
       </div>
 
@@ -841,8 +840,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
           title={records.length === 0 ? "No FAQs yet" : "Nothing matches that search"}
           description={
             records.length === 0
-              ? "Add the first question, then publish it to show it on the landing page."
-              : "Try another word, or clear the search and state filter."
+              ? "Add the first FAQ, then publish it to show it on the landing page."
+              : "Try another word, or clear the search and status filter."
           }
           className="mt-8"
           action={
@@ -855,7 +854,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
                 onClick={add}
               >
                 <Plus aria-hidden="true" className="size-4" />
-                New question
+                New FAQ
               </Button>
             ) : (
               <Button
@@ -1018,7 +1017,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
           if (!next) setConfirmDelete(null)
         }}
         title="Delete this FAQ?"
-        description="It is removed for good. A question that has been published cannot be deleted; unpublish it first."
+        description="It is removed for good. An FAQ that has been published cannot be deleted; unpublish it first."
         confirmLabel="Delete FAQ"
         pendingLabel="Deleting…"
         pending={pending}
@@ -1030,7 +1029,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         open={confirmClose}
         onOpenChange={setConfirmClose}
         title="Discard unsaved changes?"
-        description="Your changes to this question have not been saved."
+        description="Your changes to this FAQ have not been saved."
         confirmLabel="Discard changes"
         confirmIcon={Undo2}
         onConfirm={() => {

@@ -11,7 +11,7 @@ export default function ServicesLoading() {
     <LoadingPage label="Loading services…">
       <LoadingHeader
         title="Services"
-        description="The capabilities the site offers, with the category each one belongs to."
+        description="The services the site offers, with the category each one belongs to."
       />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">

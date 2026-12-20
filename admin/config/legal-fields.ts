@@ -9,7 +9,7 @@ import type { FieldGroup } from "@/lib/types/fields"
 export const LEGAL_PAGE_GROUPS: readonly FieldGroup[] = [
   {
     title: "Page",
-    description: "One of the four fixed legal pages. The path and key are set at seed.",
+    description: "One of the four fixed legal pages. Its address is fixed and cannot be changed.",
     fields: [
       {
         name: "title",
@@ -36,7 +36,7 @@ export const LEGAL_PAGE_GROUPS: readonly FieldGroup[] = [
         control: "textarea",
         rows: 16,
         required: true,
-        help: "Markdown. The public site renders it through a sanitizer.",
+        help: "Basic Markdown. The public site displays the formatted text.",
       },
     ],
   },
@@ -47,7 +47,7 @@ export const LEGAL_PAGE_GROUPS: readonly FieldGroup[] = [
         name: "approval_note",
         label: "Two-person approval",
         control: "note",
-        text: "A legal page can only publish when the current draft carries an approval from a different member of staff. Approval creates a new version, so approve again after edits.",
+        text: "A different Admin must approve the current draft before it can be published. Approval creates a new version, so it must be approved again after further edits.",
       },
     ],
   },

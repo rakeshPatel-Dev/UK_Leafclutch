@@ -231,7 +231,8 @@ export function FieldRenderer({
       return (
         <FieldFrame id={id} label={field.label} labelFor={id} help={field.help}>
           <span className="flex items-center justify-between text-sm text-muted-foreground">
-            The content will be {checked ? "visible" : "hidden"} on the website.
+            The file will be{" "}
+            {checked ? "visible on the public site" : "private and hidden from the public site"}.
             <SwitchControl
               id={id}
               checked={checked}

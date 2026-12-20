@@ -4,6 +4,7 @@ import { findNavItem } from "@/config/navigation"
 type ContentKindDefinition = {
   kind: ContentKind
   label: string
+  singular: string
   plural: string
   route: string
   roles: readonly StaffRole[]
@@ -16,6 +17,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   landing_page: {
     kind: "landing_page",
     label: "Landing page",
+    singular: "landing page",
     plural: "Landing page",
     route: "/sections",
     roles: everyone,
@@ -24,6 +26,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   section: {
     kind: "section",
     label: "Page section",
+    singular: "page section",
     plural: "Page sections",
     route: "/sections",
     roles: everyone,
@@ -32,6 +35,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   legal_page: {
     kind: "legal_page",
     label: "Legal page",
+    singular: "legal page",
     plural: "Legal pages",
     route: "/legal",
     roles: everyone,
@@ -39,8 +43,9 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   },
   service_group: {
     kind: "service_group",
-    label: "Service group",
-    plural: "Service groups",
+    label: "Category",
+    singular: "category",
+    plural: "Categories",
     route: "/services",
     roles: everyone,
     description: "A category that holds two to six services.",
@@ -48,6 +53,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   service: {
     kind: "service",
     label: "Service",
+    singular: "service",
     plural: "Services",
     route: "/services",
     roles: everyone,
@@ -56,6 +62,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   project: {
     kind: "project",
     label: "Project",
+    singular: "project",
     plural: "Projects",
     route: "/projects",
     roles: everyone,
@@ -64,6 +71,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   proof_figure: {
     kind: "proof_figure",
     label: "Proof figure",
+    singular: "proof figure",
     plural: "Proof figures",
     route: "/proof",
     roles: everyone,
@@ -72,6 +80,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   testimonial: {
     kind: "testimonial",
     label: "Testimonial",
+    singular: "testimonial",
     plural: "Testimonials",
     route: "/proof",
     roles: everyone,
@@ -80,6 +89,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   client_logo: {
     kind: "client_logo",
     label: "Client logo",
+    singular: "client logo",
     plural: "Client logos",
     route: "/proof",
     roles: everyone,
@@ -88,6 +98,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
   settings: {
     kind: "settings",
     label: "Site settings",
+    singular: "site settings",
     plural: "Site settings",
     route: "/settings",
     roles: everyone,
@@ -98,6 +109,7 @@ const CONTENT_KIND_DEFINITIONS: Record<ContentKind, ContentKindDefinition> = {
 type ContentSource = {
   href: string
   page: string
+  singular: string
   plural: string
 }
 
@@ -106,5 +118,5 @@ export function contentSourceForKind(kind: ContentKind): ContentSource {
   const definition = CONTENT_KIND_DEFINITIONS[kind]
   const page = findNavItem(definition.route)?.item.title ?? definition.plural
 
-  return { href: definition.route, page, plural: definition.plural }
+  return { href: definition.route, page, singular: definition.singular, plural: definition.plural }
 }

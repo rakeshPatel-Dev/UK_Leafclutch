@@ -915,7 +915,9 @@ export function EnquiriesScreen({
                     <DetailRow label="Company">{active.company || "—"}</DetailRow>
                     <DetailRow label="Service">{active.service_label}</DetailRow>
                     <DetailRow label="Source">{active.source_page || "—"}</DetailRow>
-                    <DetailRow label="Notice">{active.consent_notice_version_label}</DetailRow>
+                    <DetailRow label="Privacy notice">
+                      {active.consent_notice_version_label}
+                    </DetailRow>
                   </DetailRows>
                 </DetailSection>
 
@@ -1080,7 +1082,7 @@ export function EnquiriesScreen({
         }}
         title="Delete this enquiry?"
         description="It is removed for good, along with its internal notes. This cannot be undone."
-        confirmLabel="Delete"
+        confirmLabel="Delete enquiry"
         pendingLabel="Deleting…"
         pending={pending}
         confirmIcon={Trash2}

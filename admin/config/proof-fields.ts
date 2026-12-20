@@ -3,7 +3,7 @@ import { approvalNoteGroup } from "@/config/shared-fields"
 
 const figureGroups: readonly FieldGroup[] = [
   {
-    title: "Figure",
+    title: "Proof figure",
     description: "A number with a short label, shown in the proof strip.",
     fields: [
       { name: "payload.value", label: "Value", control: "text", required: true, maxLength: 12 },

@@ -6,7 +6,7 @@ export default function FaqsLoading() {
     <LoadingPage label="Loading FAQs…">
       <LoadingHeader
         title="FAQs"
-        description="The questions shown in the landing page FAQ section. Only published ones appear on the site."
+        description="The FAQs shown in the landing page FAQ section. Only published ones appear on the site."
       />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">

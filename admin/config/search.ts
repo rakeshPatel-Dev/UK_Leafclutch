@@ -50,25 +50,35 @@ const settingsChildren: SearchChild[] = SETTINGS_TABS.map((tab) => ({
 }))
 
 const proofChildren: SearchChild[] = [
-  { id: "view-proof-figures", title: "Figures", href: "/proof", keywords: ["numbers", "stats"] },
+  {
+    id: "view-proof-figures",
+    title: "Proof figures",
+    href: "/proof",
+    keywords: ["numbers", "stats"],
+  },
   {
     id: "view-proof-testimonials",
     title: "Testimonials",
     href: "/proof",
     keywords: ["quotes", "reviews", "social proof"],
   },
-  { id: "view-proof-logos", title: "Logos", href: "/proof", keywords: ["client logos", "brands"] },
+  {
+    id: "view-proof-logos",
+    title: "Client logos",
+    href: "/proof",
+    keywords: ["client logos", "brands"],
+  },
 ]
 
 const legalChildren: SearchChild[] = [
   { id: "legal-privacy", title: "Privacy notice", href: "/legal", keywords: ["privacy", "gdpr"] },
   {
     id: "legal-cookies",
-    title: "Cookie notice",
+    title: "Cookie information",
     href: "/legal",
     keywords: ["cookies", "tracking"],
   },
-  { id: "legal-terms", title: "Terms of service", href: "/legal", keywords: ["terms", "contract"] },
+  { id: "legal-terms", title: "Terms of use", href: "/legal", keywords: ["terms", "contract"] },
   {
     id: "legal-accessibility",
     title: "Accessibility statement",

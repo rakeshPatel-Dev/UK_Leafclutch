@@ -480,7 +480,7 @@ describe("switch and toggle controls", () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
-  it("maps a toggle to its on and off values and names the website effect", async () => {
+  it("maps a toggle to its on and off values and names the public-site effect", async () => {
     const onChange = vi.fn()
     const field = text({
       name: "visible",
@@ -492,7 +492,7 @@ describe("switch and toggle controls", () => {
 
     render(<FieldRenderer field={field} value="visible" onChange={onChange} idPrefix={ID_PREFIX} />)
 
-    expect(screen.getByText(/will be visible on the website/)).toBeInTheDocument()
+    expect(screen.getByText(/will be visible on the public site/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("switch"))
     expect(onChange).toHaveBeenCalledWith("hidden")

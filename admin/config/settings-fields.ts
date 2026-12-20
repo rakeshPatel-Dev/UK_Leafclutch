@@ -168,7 +168,7 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
             label: "Default social image",
             control: "media",
             maxItems: 1,
-            help: "A live public image, at least 1200 × 630.",
+            help: "A public image, at least 1200 × 630.",
           },
         ],
       },

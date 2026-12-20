@@ -76,7 +76,7 @@ export function RecordPickerField({
         open={open}
         onOpenChange={setOpen}
         mode="single"
-        title={`Choose a ${source.plural.replace(/s$/, "").toLowerCase()}`}
+        title={`Choose a ${source.singular}`}
         description={`Records are created and removed on the ${source.page} screen.`}
         items={records.map((record) => ({
           id: record.id,
@@ -86,7 +86,7 @@ export function RecordPickerField({
         }))}
         selectedIds={selectedId ? [selectedId] : []}
         onChoose={onChange}
-        noun={source.plural.replace(/s$/, "").toLowerCase()}
+        noun={source.singular}
         searchPlaceholder={`Search ${source.plural.toLowerCase()}`}
         emptyMessage={`No ${source.plural.toLowerCase()} match that search.`}
       />

@@ -1233,8 +1233,9 @@ export function CollectionScreen({
 
       {view.requiresLegalApproval && isAdmin ? (
         <InlineAlert tone="neutral" className="mt-4">
-          A legal page needs a second Admin to approve the current draft before it can be published.
-          Approval creates a new version, so it must be approved again after further edits.
+          A legal page needs a different Admin to approve the current draft before it can be
+          published. Approval creates a new version, so it must be approved again after further
+          edits.
         </InlineAlert>
       ) : null}
 
@@ -1560,7 +1561,7 @@ export function CollectionScreen({
         onOpenChange={setConfirmUnpublish}
         title={`Unpublish this ${view.singular}?`}
         description="It leaves the public site until you publish it again. A draft copy is kept."
-        confirmLabel="Unpublish"
+        confirmLabel={`Unpublish ${view.singular}`}
         pendingLabel="Unpublishing…"
         pending={busy === "unpublish"}
         confirmIcon={EyeOff}
@@ -1571,8 +1572,8 @@ export function CollectionScreen({
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete this ${view.singular}?`}
-        description="It is removed from the admin and cannot be recovered. Publish state and version history go with it."
-        confirmLabel="Delete"
+        description="It is removed from the admin panel and cannot be recovered. Publish state and version history go with it."
+        confirmLabel={`Delete ${view.singular}`}
         pendingLabel="Deleting…"
         pending={busy === "delete"}
         confirmIcon={Trash2}

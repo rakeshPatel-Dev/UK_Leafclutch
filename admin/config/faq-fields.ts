@@ -3,7 +3,7 @@ import type { FieldGroup } from "@/lib/types/fields"
 export const FAQ_FIELDS: readonly FieldGroup[] = [
   {
     title: "FAQ",
-    description: "One question and the answer shown under it on the landing page.",
+    description: "One FAQ, shown with its answer on the landing page.",
     fields: [
       {
         name: "question",
@@ -28,7 +28,7 @@ export const FAQ_FIELDS: readonly FieldGroup[] = [
         name: "order_note",
         label: "Order",
         control: "note",
-        text: "The landing page lists FAQs in this order. Use Move up and Move down in a question's menu to change it.",
+        text: "The landing page lists FAQs in this order. Use Move up and Move down in an FAQ's menu to change it.",
       },
     ],
   },

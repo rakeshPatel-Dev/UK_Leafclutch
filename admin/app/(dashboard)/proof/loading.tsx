@@ -4,8 +4,8 @@ export default function ProofLoading() {
   return (
     <LoadingCollection
       title="Proof"
-      description="Figures, testimonials and client logos shown on the site."
-      views={["Figures", "Testimonials", "Logos"]}
+      description="Proof figures, testimonials and client logos shown on the site."
+      views={["Proof figures", "Testimonials", "Client logos"]}
     />
   )
 }

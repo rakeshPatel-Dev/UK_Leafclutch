@@ -100,13 +100,13 @@ export const SECTION_DEFINITIONS: { [K in SectionKey]: SectionDefinition<K> } = 
         fields: [sectionHeadingField],
       },
       {
-        title: "Figures",
+        title: "Proof figures",
         fields: [
           {
             name: "proof_source",
             label: "Where these come from",
             control: "note",
-            text: "Figures are created and approved on the Proof screen. Only figures with an active, unexpired approval appear on the site.",
+            text: "Proof figures are created and approved on the Proof screen. Only proof figures with an active, unexpired approval appear on the site.",
             link: { href: "/proof", label: "Manage figures in Proof" },
           },
         ],
@@ -117,7 +117,7 @@ export const SECTION_DEFINITIONS: { [K in SectionKey]: SectionDefinition<K> } = 
     key: "services",
     type: "services",
     title: "Services",
-    description: "The heading and introduction above the service groups.",
+    description: "The heading and introduction above the categories.",
     groups: [
       {
         title: "Copy",
@@ -130,7 +130,7 @@ export const SECTION_DEFINITIONS: { [K in SectionKey]: SectionDefinition<K> } = 
             name: "services_source",
             label: "Where these come from",
             control: "note",
-            text: "Service groups and services come from the Services screen. Only published categories and services appear.",
+            text: "Categories and services come from the Services screen. Only published categories and services appear.",
             link: { href: "/services", label: "Manage services" },
           },
         ],
@@ -322,7 +322,7 @@ export const SECTION_DEFINITIONS: { [K in SectionKey]: SectionDefinition<K> } = 
             name: "faqs_source",
             label: "Where these come from",
             control: "note",
-            text: "Questions and answers come from the FAQs screen. Only published questions appear.",
+            text: "FAQs come from the FAQs screen. Only published FAQs appear.",
             link: { href: "/faqs", label: "Manage FAQs" },
           },
         ],

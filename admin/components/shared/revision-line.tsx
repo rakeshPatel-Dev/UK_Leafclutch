@@ -22,7 +22,7 @@ export function RevisionLine({
 }) {
   return (
     <span className={cn("text-sm text-muted-foreground tabular-nums", className)}>
-      Revision {revision} · {updatedBy} · {updatedAt}
+      Version {revision} · {updatedBy} · {updatedAt}
     </span>
   )
 }

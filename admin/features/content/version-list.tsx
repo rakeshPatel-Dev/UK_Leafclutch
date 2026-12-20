@@ -75,7 +75,7 @@ export function VersionList({
         </p>
       ) : canRestore && !hasRestorableVersion ? (
         <p className="mb-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-pretty text-muted-foreground">
-          Only versions older than the live version can be restored.
+          Only versions older than the published version can be restored.
         </p>
       ) : null}
       <ol className="relative flex flex-col">
@@ -118,12 +118,12 @@ export function VersionList({
                     <p className="text-sm font-semibold">Version {version.version_number}</p>
                     {isLive ? (
                       <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-                        Live
+                        Published
                       </span>
                     ) : null}
                     {isDraft ? (
                       <span className="rounded-full bg-violet/10 px-2 py-0.5 text-xs font-medium text-violet">
-                        Working copy
+                        Draft
                       </span>
                     ) : null}
                   </div>
