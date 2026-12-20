@@ -97,7 +97,7 @@ export function VersionSnapshotDialog({
   values?: (version: ContentVersion) => FormValues
   idPrefix: string
   onClose: () => void
-  onBack?: () => void
+  onBack: () => void
   embedded?: boolean
 }) {
   return (
@@ -141,13 +141,11 @@ export function VersionSnapshotDialog({
           ) : null}
         </div>
 
-        <DialogFooter className={onBack ? "sm:justify-between" : undefined}>
-          {onBack ? (
-            <Button type="button" variant="ghost" onClick={onBack}>
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              Back
-            </Button>
-          ) : null}
+        <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="ghost" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back
+          </Button>
           <Button type="button" variant="ghost" onClick={onClose}>
             <X aria-hidden="true" className="size-4" />
             Close

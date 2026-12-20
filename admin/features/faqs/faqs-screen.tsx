@@ -277,6 +277,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
   const [overId, setOverId] = useState<string | null>(null)
   const [settling, setSettling] = useState(false)
   const [historyFor, setHistoryFor] = useState<ContentRecord | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [versions, setVersions] = useState<ContentVersionSummary[]>([])
   const [versionsLoading, setVersionsLoading] = useState(false)
   const [versionsError, setVersionsError] = useState<string | null>(null)
@@ -560,6 +561,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
   async function openHistory(record: ContentRecord) {
     setHistoryFor(record)
+    setHistoryOpen(true)
     setVersions([])
     setVersionsError(null)
     setVersionsLoading(true)
@@ -577,8 +579,13 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
   }
 
   function openVersion(versionId: string) {
-    setHistoryFor(null)
+    setHistoryOpen(false)
     void versionSnapshot.open(versionId)
+  }
+
+  function backFromVersion() {
+    versionSnapshot.close()
+    setHistoryOpen(true)
   }
 
   async function restore(versionId: string) {
@@ -605,7 +612,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     setRecords((current) => current.map((entry) => (entry.id === next.id ? next : entry)))
     setValues((current) => ({ ...current, [next.id]: nextValues }))
     if (selectedId === next.id) setDraft(cloneValues(nextValues))
-    setHistoryFor(null)
+    setHistoryOpen(false)
   }
 
   function stateAction(record: ContentRecord, disabled = false): ReactNode {
@@ -1001,9 +1008,9 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
       <UnsavedChangesGuard dirty={draftDirty} onSave={save} />
 
       <Dialog
-        open={historyFor !== null}
+        open={historyOpen}
         onOpenChange={(next) => {
-          if (!next) setHistoryFor(null)
+          if (!next) setHistoryOpen(false)
         }}
       >
         <DialogContent className="max-w-xl">
@@ -1031,7 +1038,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setHistoryFor(null)}>
+            <Button type="button" variant="ghost" onClick={() => setHistoryOpen(false)}>
               <X aria-hidden="true" className="size-4" />
               Close
             </Button>
@@ -1047,6 +1054,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         groups={FAQ_FIELDS}
         idPrefix="faq-version"
         onClose={versionSnapshot.close}
+        onBack={backFromVersion}
       />
     </div>
   )
