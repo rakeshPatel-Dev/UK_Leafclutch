@@ -7,31 +7,52 @@ import { useRef, useState, type KeyboardEvent } from "react"
 import { useSession } from "@/components/providers/session-provider"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EditorActionBar } from "@/components/shared/editor-action-bar"
+import { InlineAlert } from "@/components/shared/inline-alert"
 import { TabIndicator } from "@/components/shared/tab-indicator"
 import { PageHeader } from "@/components/shared/page-header"
-import { RevisionLine } from "@/components/shared/revision-line"
+import { RevisionHistoryButton } from "@/components/shared/revision-line"
 import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import { FieldGroupForm } from "@/features/content/field-group-form"
+import { VersionList } from "@/features/content/version-list"
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import {
+  loadContentVersion,
+  loadContentVersions,
   publishContentRecord,
+  rollbackContentRecord,
   saveContentDraft,
   submitContentRecord,
   unpublishContentRecord,
 } from "@/lib/actions/content"
 import type { LoadedSingleton } from "@/lib/api/content"
+import type { ContentVersion, ContentVersionSummary } from "@/lib/api/types"
 import { CONTENT_STATE_TONES, contentState, contentStateLabel } from "@/lib/content-state"
 import { asFormValues, cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
+import { formatDateTime } from "@/lib/time"
 import type { SettingsTabId } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
 const TAB_IDS = SETTINGS_TABS.map((tab) => tab.id)
+const ALL_GROUPS = SETTINGS_TABS.flatMap((tab) => tab.groups)
+
+/** A settings version stores the whole singleton payload, not a section wrapper. */
+function versionValues(version: ContentVersion): FormValues {
+  return asFormValues(version.data)
+}
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]
 
@@ -68,7 +89,9 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   })
   const [values, setValues] = useState(() => splitByTab(settings.values))
   const [saved, setSaved] = useState(() => splitByTab(settings.values))
-  const [busy, setBusy] = useState<"save" | "submit" | "publish" | "unpublish" | null>(null)
+  const [busy, setBusy] = useState<"save" | "submit" | "publish" | "unpublish" | "restore" | null>(
+    null,
+  )
   const pending = busy !== null
   const [confirmPublish, setConfirmPublish] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
@@ -76,6 +99,14 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   const { trackResult } = useActionToast()
   const { role } = useSession()
   const isAdmin = role === "admin"
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyVersions, setHistoryVersions] = useState<ContentVersionSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [snapshotVersion, setSnapshotVersion] = useState<ContentVersion | null>(null)
+  const [snapshotPrevious, setSnapshotPrevious] = useState<ContentVersion | null>(null)
+  const [snapshotLoading, setSnapshotLoading] = useState(false)
+  const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const tabRefs = useRef(new Map<SettingsTabId, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
   const verticalTabs = useMediaQuery("(min-width: 1024px)")
@@ -226,6 +257,109 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
     })
   }
 
+  async function openHistory() {
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    setHistoryError(null)
+
+    const result = await loadContentVersions({
+      collection: "site-settings",
+      id: settings.record.id,
+    })
+
+    setHistoryLoading(false)
+
+    if (!result.ok) {
+      setHistoryVersions([])
+      setHistoryError(result.message)
+      return
+    }
+
+    setHistoryVersions(result.data)
+  }
+
+  async function openVersion(versionId: string) {
+    setHistoryOpen(false)
+    setSnapshotVersion(null)
+    setSnapshotPrevious(null)
+    setSnapshotError(null)
+    setSnapshotLoading(true)
+
+    const summary = historyVersions.find((version) => version.id === versionId)
+    const previousSummary = historyVersions
+      .filter((version) => summary && version.version_number < summary.version_number)
+      .sort((left, right) => right.version_number - left.version_number)[0]
+
+    const [result, previousResult] = await Promise.all([
+      loadContentVersion({ collection: "site-settings", id: settings.record.id, versionId }),
+      previousSummary
+        ? loadContentVersion({
+            collection: "site-settings",
+            id: settings.record.id,
+            versionId: previousSummary.id,
+          })
+        : Promise.resolve(null),
+    ])
+
+    setSnapshotLoading(false)
+
+    if (!result.ok) {
+      setSnapshotError(result.message)
+      return
+    }
+
+    setSnapshotVersion(result.data)
+    setSnapshotPrevious(previousResult?.ok ? previousResult.data : null)
+  }
+
+  function closeVersion() {
+    setSnapshotVersion(null)
+    setSnapshotPrevious(null)
+    setSnapshotError(null)
+    setSnapshotLoading(false)
+  }
+
+  function backFromVersion() {
+    closeVersion()
+    setHistoryOpen(true)
+  }
+
+  async function restore(versionId: string) {
+    if (pending) return
+
+    setBusy("restore")
+
+    const result = await trackResult(
+      rollbackContentRecord({
+        collection: "site-settings",
+        id: settings.record.id,
+        versionId,
+        path: "/settings",
+      }),
+      { pending: "Restoring settings version…", success: "Settings version restored" },
+    )
+
+    setBusy(null)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    const nextRecord = result.data.record
+    const nextValues = asFormValues(result.data.values)
+
+    setRecord(nextRecord)
+    setVersionId(nextRecord.draft_version_id)
+    setFull(nextValues)
+    setValues(splitByTab(nextValues))
+    setSaved(splitByTab(nextValues))
+    setMeta({
+      revision: nextRecord.revision,
+      updatedBy: nextRecord.updatedBy,
+      updatedAt: nextRecord.updatedAt,
+    })
+    setHistoryOpen(false)
+  }
+
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: SettingsTabId) {
     const index = TAB_IDS.indexOf(id)
     const forwardKey = verticalTabs ? "ArrowDown" : "ArrowRight"
@@ -306,10 +440,12 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
           </div>
         }
         footer={
-          <RevisionLine
+          <RevisionHistoryButton
             revision={meta.revision}
             updatedBy={meta.updatedBy}
             updatedAt={meta.updatedAt}
+            disabled={pending}
+            onClick={openHistory}
           />
         }
       />
@@ -445,6 +581,89 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         confirmIcon={EyeOff}
         onConfirm={unpublish}
       />
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Site settings version history</DialogTitle>
+            <DialogDescription>
+              Every saved version, newest first.
+              {isAdmin ? " Restoring republishes that version and keeps the history." : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-[min(60vh,26rem)] overflow-y-auto p-1">
+            <VersionList
+              versions={historyVersions}
+              loading={historyLoading}
+              error={historyError}
+              publishedVersionId={record.published_version_id}
+              draftVersionId={record.draft_version_id}
+              canRestore={isAdmin}
+              pending={pending}
+              onRestore={restore}
+              onView={openVersion}
+              reduceMotion={reduceMotion}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setHistoryOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={snapshotLoading || snapshotVersion !== null || snapshotError !== null}
+        onOpenChange={(next) => {
+          if (!next) closeVersion()
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {snapshotVersion ? `Version ${snapshotVersion.version_number}` : "Version snapshot"}
+            </DialogTitle>
+            <DialogDescription>
+              {snapshotVersion
+                ? `${snapshotVersion.created_by?.name ?? "Unknown"} · ${formatDateTime(snapshotVersion.created_at)}. Read-only.`
+                : "Read-only snapshot of the saved version."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-[min(65vh,32rem)] overflow-y-auto rounded-2xl bg-card">
+            {snapshotLoading ? (
+              <p className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                Loading snapshot…
+              </p>
+            ) : snapshotError ? (
+              <InlineAlert className="m-4">{snapshotError}</InlineAlert>
+            ) : snapshotVersion ? (
+              <fieldset disabled className="min-w-0">
+                <FieldGroupForm
+                  groups={ALL_GROUPS}
+                  values={versionValues(snapshotVersion)}
+                  previousValues={snapshotPrevious ? versionValues(snapshotPrevious) : undefined}
+                  idPrefix={`settings-version-${snapshotVersion.version_number}`}
+                  onChange={() => {}}
+                  embedded
+                />
+              </fieldset>
+            ) : null}
+          </div>
+
+          <DialogFooter className="sm:justify-between">
+            <Button type="button" variant="ghost" onClick={backFromVersion}>
+              Back
+            </Button>
+            <Button type="button" variant="ghost" onClick={closeVersion}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

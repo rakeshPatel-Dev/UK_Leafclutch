@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const actions = vi.hoisted(() => ({
+  loadContentVersion: vi.fn(),
+  loadContentVersions: vi.fn(),
   publishContentRecord: vi.fn(),
+  rollbackContentRecord: vi.fn(),
   saveContentDraft: vi.fn(),
   submitContentRecord: vi.fn(),
   unpublishContentRecord: vi.fn(),
@@ -56,9 +59,15 @@ function settings(overrides: Partial<LoadedSingleton> = {}): LoadedSingleton {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  actions.loadContentVersions.mockResolvedValue({ ok: true, data: [] })
+  actions.loadContentVersion.mockResolvedValue({ ok: false, message: "Not found" })
   actions.publishContentRecord.mockResolvedValue({
     ok: true,
     data: { ...settings().record, published_version_id: "v3" },
+  })
+  actions.rollbackContentRecord.mockResolvedValue({
+    ok: true,
+    data: { record: settings().record, values: {} },
   })
   actions.submitContentRecord.mockResolvedValue({
     ok: true,
@@ -127,6 +136,70 @@ describe("site settings", () => {
         path: "/settings",
       }),
     )
+  })
+
+  it("opens version history from the header version text", async () => {
+    actions.loadContentVersions.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: "v3",
+          version_number: 3,
+          created_at: "2026-12-03T09:30:00Z",
+          created_by: { id: "u1", name: "Sandesh Thapa" },
+        },
+      ],
+    })
+    render(<SettingsScreen settings={settings()} />)
+
+    await userEvent.click(screen.getByRole("button", { name: /Show version history/ }))
+
+    expect(actions.loadContentVersions).toHaveBeenCalledWith({
+      collection: "site-settings",
+      id: "s1",
+    })
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText("Site settings version history")).toBeInTheDocument()
+    expect(await within(dialog).findByText("Version 3")).toBeInTheDocument()
+  })
+
+  it("shows a read-only snapshot of an older settings version", async () => {
+    actions.loadContentVersions.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: "v3",
+          version_number: 3,
+          created_at: "2026-12-03T09:30:00Z",
+          created_by: { id: "u1", name: "Sandesh Thapa" },
+        },
+      ],
+    })
+    actions.loadContentVersion.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "v3",
+        version_number: 3,
+        created_at: "2026-12-03T09:30:00Z",
+        created_by: { id: "u1", name: "Sandesh Thapa" },
+        data: { collection: "site-settings", legal_name: "Old Leafclutch Ltd" },
+      },
+    })
+    render(<SettingsScreen settings={settings()} />)
+
+    await userEvent.click(screen.getByRole("button", { name: /Show version history/ }))
+    const history = await screen.findByRole("dialog")
+    await userEvent.click(await within(history).findByRole("button", { name: "View version 3" }))
+
+    expect(actions.loadContentVersion).toHaveBeenCalledWith({
+      collection: "site-settings",
+      id: "s1",
+      versionId: "v3",
+    })
+    const snapshot = await screen.findByRole("dialog")
+    expect(within(snapshot).getByText("Version 3")).toBeInTheDocument()
+    expect(within(snapshot).getByText(/Read-only\./)).toBeInTheDocument()
+    expect(within(snapshot).getByDisplayValue("Old Leafclutch Ltd")).toBeInTheDocument()
   })
 
   it("saves an edit as the settings draft", async () => {
