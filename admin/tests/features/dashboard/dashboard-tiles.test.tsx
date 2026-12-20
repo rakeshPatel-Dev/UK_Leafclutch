@@ -134,7 +134,7 @@ describe("ReviewQueue", () => {
 
     expect(screen.getByText("Nothing to review")).toBeInTheDocument()
     expect(
-      screen.getByText("Drafts and submitted items will queue here for a decision."),
+      screen.getByText("Drafts and items in review will queue here for a decision."),
     ).toBeInTheDocument()
   })
 
@@ -143,7 +143,7 @@ describe("ReviewQueue", () => {
 
     expect(screen.getByRole("region", { name: "Awaiting review: 120 items" })).toBeInTheDocument()
     expect(
-      screen.getByText("Drafts and submitted items. Showing the newest 1 of 120."),
+      screen.getByText("Drafts and items in review. Showing the newest 1 of 120."),
     ).toBeInTheDocument()
   })
 

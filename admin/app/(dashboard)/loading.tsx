@@ -10,8 +10,8 @@ export default function DashboardLoading() {
       <span className="sr-only">Loading dashboard…</span>
 
       <LoadingHeader
-        title="Dashboard"
-        description="A summary of the site, and what needs a decision today."
+        title="Welcome"
+        description="A summary of the site, and what needs attention today."
         action={false}
         meta={false}
       />
@@ -27,7 +27,7 @@ export default function DashboardLoading() {
               <Skeleton className="h-4 w-40 max-w-full" />
               <Skeleton className="mt-2 h-4 w-56 max-w-full" />
             </div>
-            <LoadingFilterTabs labels={["All", "Drafts", "In review"]} />
+            <LoadingFilterTabs labels={["All", "Draft", "In review"]} />
           </div>
           <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-hidden">
             {listRows.map((row) => (
@@ -41,7 +41,7 @@ export default function DashboardLoading() {
         </section>
 
         <section
-          aria-label="Approvals expiring"
+          aria-label="Approvals expiring soon"
           className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-4"
         >
           <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
@@ -84,7 +84,7 @@ export default function DashboardLoading() {
         {[0, 1].map((panel) => (
           <section
             key={panel}
-            aria-label={panel === 0 ? "Content pipeline" : "Content by section"}
+            aria-label={panel === 0 ? "Content pipeline" : "Content by collection"}
             className="flex min-h-[220px] flex-col overflow-hidden rounded-2xl bg-card shadow-card md:col-span-6 lg:col-span-6"
           >
             <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">

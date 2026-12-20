@@ -45,7 +45,7 @@ export function ActivityStats({ activity }: { activity: ActivityOverview }) {
             "-mr-2 hover:bg-primary/10 hover:text-primary active:bg-primary/15 dark:hover:bg-primary/20",
           )}
         >
-          Audit
+          Audit log
           <ArrowUpRight aria-hidden="true" />
         </Link>
       }

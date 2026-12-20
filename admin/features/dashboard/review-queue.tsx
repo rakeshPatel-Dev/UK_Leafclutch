@@ -26,7 +26,7 @@ type FilterId = "all" | "draft" | "in_review"
 
 const filters: { id: FilterId; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "draft", label: "Drafts" },
+  { id: "draft", label: "Draft" },
   { id: "in_review", label: "In review" },
 ]
 
@@ -56,8 +56,8 @@ export function ReviewQueue({
       title="Review queue"
       description={
         total > items.length
-          ? `Drafts and submitted items. Showing the newest ${items.length} of ${total}.`
-          : "Drafts and submitted items."
+          ? `Drafts and items in review. Showing the newest ${items.length} of ${total}.`
+          : "Drafts and items in review."
       }
       className="h-[440px] md:col-span-6 lg:col-span-8 lg:h-[480px]"
       bodyClassName="min-h-0 flex-1 overflow-y-auto"
@@ -121,7 +121,7 @@ export function ReviewQueue({
           icon={ClipboardList}
           tone="warning"
           title="Nothing to review"
-          description="Drafts and submitted items will queue here for a decision."
+          description="Drafts and items in review will queue here for a decision."
           className="m-4"
         />
       ) : (

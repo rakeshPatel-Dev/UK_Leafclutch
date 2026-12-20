@@ -71,7 +71,7 @@ describe("SectionSummary", () => {
   it("lists every section with its total and the count to review", () => {
     render(<SectionSummary sections={sections} />)
 
-    expect(screen.getByRole("region", { name: "Content by section" })).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Content by collection" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Services/ })).toHaveAttribute("href", "/services")
     expect(screen.getByText("2 to review")).toBeInTheDocument()
     expect(screen.queryByText("0 to review")).not.toBeInTheDocument()
@@ -171,7 +171,7 @@ describe("ActivityStats", () => {
   it("links to the audit log", () => {
     render(<ActivityStats activity={activity} />)
 
-    expect(screen.getByRole("link", { name: "Audit" })).toHaveAttribute("href", "/audit")
+    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/audit")
   })
 
   it("says when nothing has changed", () => {

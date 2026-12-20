@@ -37,11 +37,11 @@ export function SectionSummary({ sections }: { sections: SectionCount[] }) {
 
   return (
     <BentoTile
-      label="Content by section"
+      label="Content by collection"
       icon={FolderKanban}
       tone="neutral"
-      title="By section"
-      description="Everything on the site, grouped."
+      title="Content by collection"
+      description="Everything on the site, grouped by collection."
       className="md:col-span-6 lg:col-span-6"
       bodyClassName="flex flex-col p-4 pt-2"
       action={
@@ -52,7 +52,7 @@ export function SectionSummary({ sections }: { sections: SectionCount[] }) {
             "-mr-2 hover:bg-primary/10 hover:text-primary active:bg-primary/15 dark:hover:bg-primary/20",
           )}
         >
-          All content
+          Page sections
           <ArrowUpRight aria-hidden="true" />
         </Link>
       }

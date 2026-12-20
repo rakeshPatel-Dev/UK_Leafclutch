@@ -25,7 +25,7 @@ export function EnquirySummary({ enquiries }: { enquiries: EnquiryOverview }) {
       icon={Inbox}
       tone="info"
       title="Enquiries"
-      description="How the inbox is moving."
+      description="How enquiries are moving."
       className="md:col-span-6 lg:col-span-4"
       action={
         <Link

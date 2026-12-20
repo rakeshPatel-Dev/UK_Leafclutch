@@ -55,15 +55,15 @@ export default async function DashboardPage() {
         <ReviewQueue items={data.review.items} total={data.review.total} />
 
         <BentoTile
-          label={`Approvals expiring: ${data.approvals.expiring.length}`}
+          label={`Approvals expiring soon: ${data.approvals.expiring.length}`}
           icon={CalendarClock}
           tone="warning"
-          title="Approvals expiring"
+          title="Approvals expiring soon"
           description={
             data.approvals.active === 0
               ? "No active approvals."
               : data.approvals.nextExpiry
-                ? `${data.approvals.active} active · next lapses ${data.approvals.nextExpiry}.`
+                ? `${data.approvals.active} active · next expires ${data.approvals.nextExpiry}.`
                 : `${data.approvals.active} active · none expiring soon.`
           }
           className="md:col-span-6 lg:col-span-4"
@@ -94,8 +94,8 @@ export default async function DashboardPage() {
               compact
               icon={CalendarClock}
               tone="warning"
-              title="Nothing expiring"
-              description="Approvals will appear here before they lapse."
+              title="Nothing expiring soon"
+              description="Approvals will appear here before they expire."
               className="m-2"
             />
           ) : (
@@ -172,7 +172,7 @@ export default async function DashboardPage() {
             tone="info"
             label="Unpublished changes"
             value={pipeline.unpublished_changes}
-            note="Edits not live yet"
+            note="Edits not published yet"
             className="md:col-span-3 lg:col-span-3"
           />
         )}
@@ -181,7 +181,7 @@ export default async function DashboardPage() {
           href="/sections"
           image={liveContentImage}
           tone="neutral"
-          label="Live content"
+          label="Content on the site"
           value={live}
           note={`${pipeline.total} records in total`}
           className="md:col-span-3 lg:col-span-3"

@@ -22,8 +22,8 @@ export function StaffSummary({ staff }: { staff: StaffOverview }) {
     setPending(invite.id)
 
     await trackResult(resendInviteAction({ id: invite.id, path: "/" }), {
-      pending: "Resending invitation…",
-      success: `Invitation resent to ${invite.email}.`,
+      pending: "Resending invite…",
+      success: `Invite resent to ${invite.email}.`,
     })
 
     setPending(null)
@@ -77,12 +77,12 @@ export function StaffSummary({ staff }: { staff: StaffOverview }) {
           </p>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">Two-step coverage</p>
+          <p className="text-sm text-muted-foreground">Two-step verification coverage</p>
           <p className="mt-0.5 text-2xl font-semibold tabular-nums">
             {staff.mfaEnrolled}
             <span className="text-sm font-normal text-muted-foreground"> / {staff.active}</span>
           </p>
-          <p className="mt-0.5 text-sm text-muted-foreground">enrolled in 2FA</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">enrolled in two-step verification</p>
         </div>
       </div>
 
