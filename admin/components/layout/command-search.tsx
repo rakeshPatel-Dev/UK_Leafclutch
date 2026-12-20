@@ -306,7 +306,7 @@ export function CommandSearch() {
         type="button"
         variant="outline"
         size="lg"
-        aria-label="Search in-app"
+        aria-label="Search the admin panel"
         onClick={() => {
           setActiveIndex(0)
           setOpen(true)
@@ -314,7 +314,7 @@ export function CommandSearch() {
         className="gap-2 px-3 font-normal text-muted-foreground md:w-auto"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
-        <span className="hidden md:inline">Search anything in the app...</span>
+        <span className="hidden md:inline">Search anything in the admin panel…</span>
         <span className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex">
           <kbd className={KEY_CLASS}>{shortcutLabel}</kbd>
           <kbd className={KEY_CLASS}>K</kbd>
@@ -335,13 +335,13 @@ export function CommandSearch() {
             <Input
               ref={inputRef}
               role="combobox"
-              aria-label="Search pages, sections and settings"
+              aria-label="Search pages, collections and settings"
               aria-expanded={allRows.length > 0}
               aria-controls={listboxId}
               aria-autocomplete="list"
               aria-activedescendant={activeRow ? `${listboxId}-${activeRow.key}` : undefined}
               value={query}
-              placeholder="Search pages, sections and settings"
+              placeholder="Search pages, collections and settings"
               onChange={(event) => {
                 setQuery(event.target.value)
                 setActiveIndex(0)

@@ -42,7 +42,7 @@ export function AppSidebar() {
           </span>
           <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-base font-semibold tracking-[-0.01em]">Leafclutch</span>
-            <span className="truncate text-sm text-sidebar-foreground/65">UK CMS</span>
+            <span className="truncate text-sm text-sidebar-foreground/65">Admin panel</span>
           </span>
         </Link>
       </SidebarHeader>

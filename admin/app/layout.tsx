@@ -15,7 +15,7 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   title: "Admin Panel | Leafclutch",
-  description: "Content management for the Leafclutch UK website.",
+  description: "Content management for the Leafclutch UK site.",
   appleWebApp: { title: "Admin" },
 }
 
