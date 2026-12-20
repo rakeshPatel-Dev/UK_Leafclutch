@@ -262,11 +262,11 @@ export function UsersScreen({
         ? resetUserPasswordAction({ id: user.id, path: "/users" })
         : resetUserMfaAction({ id: user.id, path: "/users" }),
       {
-        pending: kind === "password" ? "Sending reset link…" : "Resetting two-step verification…",
+        pending: kind === "password" ? "Sending reset link…" : "Resetting 2FA…",
         success:
           kind === "password"
             ? `A password reset link was sent to ${user.email}.`
-            : `${user.name} will set up a new authenticator app at their next sign-in.`,
+            : `${user.name} will set up 2FA again at their next sign-in.`,
       },
     )
 
@@ -429,7 +429,7 @@ export function UsersScreen({
                 <TableRow>
                   <TableHead className="w-[280px]">Staff</TableHead>
                   <TableHead className="w-[120px]">Role</TableHead>
-                  <TableHead className="w-[130px]">Two-step</TableHead>
+                  <TableHead className="w-[130px]">2FA</TableHead>
                   <TableHead className="w-[150px]">Added</TableHead>
                   <TableHead className="w-[130px]">Status</TableHead>
                   <TableHead className="w-[190px] text-right">Actions</TableHead>
@@ -538,11 +538,7 @@ export function UsersScreen({
                               <KeyRound aria-hidden="true" className="size-4" />
                             </RowAction>
                             <RowAction
-                              label={
-                                record.mfa_enrolled_at
-                                  ? "Reset two-step verification"
-                                  : "Not enrolled"
-                              }
+                              label={record.mfa_enrolled_at ? "Reset 2FA" : "Not enrolled"}
                               tone="warning"
                               disabled={pending || !record.mfa_enrolled_at}
                               onSelect={() => {
@@ -778,7 +774,7 @@ export function UsersScreen({
 
                 <DetailSection
                   title="Security"
-                  description="Both actions are written to the audit log. A password reset emails a recovery link; a two-step verification reset makes the staff member set it up again."
+                  description="Both actions are written to the audit log. A password reset emails a recovery link; a 2FA reset makes the staff member set it up again."
                 >
                   <DetailRows>
                     <DetailRow label="Authenticator">
@@ -821,7 +817,7 @@ export function UsersScreen({
                       }}
                     >
                       <ShieldOff aria-hidden="true" className="size-4" />
-                      Reset two-step verification
+                      Reset 2FA
                     </Button>
                   </div>
                 </DetailSection>
@@ -889,15 +885,13 @@ export function UsersScreen({
             setSecurityTarget(null)
           }
         }}
-        title={
-          confirmSecurity === "password" ? "Send a password reset?" : "Reset two-step verification?"
-        }
+        title={confirmSecurity === "password" ? "Send a password reset?" : "Reset 2FA?"}
         description={
           confirmSecurity === "password"
             ? `A recovery link goes to ${securityUser?.email ?? "this staff member"}. They choose the new password themselves.`
-            : `${securityUser?.name ?? "This staff member"} loses access to their current authenticator app and sets up a new one at next sign-in.`
+            : `${securityUser?.name ?? "This staff member"} loses access to their current authenticator app and will set up 2FA again at next sign-in.`
         }
-        confirmLabel={confirmSecurity === "password" ? "Send reset" : "Reset two-step verification"}
+        confirmLabel={confirmSecurity === "password" ? "Send reset" : "Reset 2FA"}
         pendingLabel="Working…"
         confirmIcon={confirmSecurity === "password" ? Mail : ShieldOff}
         destructive={confirmSecurity !== "password"}

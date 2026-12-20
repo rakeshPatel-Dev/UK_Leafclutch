@@ -86,7 +86,7 @@ describe("the staff view", () => {
     expect(await screen.findByText("2")).toBeInTheDocument()
   })
 
-  it("shows each person's role, MFA state and marks your own account", () => {
+  it("shows each person's role, 2FA state and marks your own account", () => {
     renders([
       user(),
       user({ id: "u2", name: "Prince Shrestha", role: "Editor", mfa_enrolled_at: null }),

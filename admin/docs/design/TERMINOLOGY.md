@@ -34,7 +34,7 @@ The backend is allowed to use technical names. The admin UI is not. Map these to
 | `proof-items`, `kind: figure/testimonial/logo`, `ProofFigure`, `ClientLogo` | Collection/type names | **Proof**; **proof figure**, **testimonial**, **client logo** |
 | `approvals`, `approved_by`, `approved_on`, `expires_on`, `evidence_media_id`, `active`, `revoked_at` | Schema fields and status codes | **Client approval**, **Approved by**, **Approved on**, **Expires**, **Evidence**, **Active**, **Revoked** |
 | `approval_required`, `approval_expired`, `validation_error`, `category_in_use`, `media_in_use`, `mfa_required` | API error codes | Map through `describeApiError` to a title, description and next action; never show the raw code as the only copy |
-| `mfa_enrolled_at`, `mfa_required`, `TOTP`, `/admin/users/{id}/mfa/reset` | Auth implementation vocabulary | **Two-step verification**; **authenticator app** for the device/app; **Reset two-step verification** |
+| `mfa_enrolled_at`, `mfa_required`, `TOTP`, `/admin/users/{id}/mfa/reset` | Auth implementation vocabulary | **Two-step verification** in explanatory copy; **2FA** in compact controls; **authenticator app** for the device/app |
 | `legal-pages`, `LegalPage`, `LegalPageKey`, `approver_id`, `approved_at`, keys `privacy/cookies/terms/accessibility` | Collection/model and keys | **Legal pages**, **Two-person approval**, and the page titles **Privacy notice**, **Cookie information**, **Terms of use**, **Accessibility statement** |
 | `AdminUser`, `User`, `Invite`, `AdminInvite`, `pending/accepted/expired/revoked` | Schema names and enum values | **Users** screen, **staff member**, **invite**, **Pending / Accepted / Expired / Revoked** |
 | `EnquiryStatus`, `first_replied_at`, `consent_notice_version_label` | Schema fields | **New / In progress / Closed**, **First replied**, **Privacy notice** |
@@ -63,7 +63,7 @@ The backend column is for traceability only. The **Use in UI** column is the vis
 | Legal-page approval | `POST /admin/legal-pages/{id}/approve`; `approver_id`, `approved_at`; approver must differ from author | Two-person approval, second Admin, different member of staff | **Two-person approval** | Explain it as: "A different Admin must approve the current draft." Keep the label "Two-person approval". |
 | Staff member | `/admin/users`; schemas `User`, `AdminUser`; docs prose "staff member" | Users (screen), Staff (tab/copy), user (in prose) | Screen **Users**; person **staff member**; tab **Staff** | `/admin/users` is the technical resource name, not a reason to call a person a "user". Keep the existing Users screen label; use "staff member" in copy. If the screen is ever renamed Staff, change nav and title together. |
 | Invite | `/admin/users/invites`; schemas `Invite`, `AdminInvite`; statuses `pending`, `accepted`, `expired`, `revoked` | Invite (noun), Invitation, Invitations | **Invite**; statuses **Pending**, **Accepted**, **Expired**, **Revoked** | Replace "invitation" with "invite" everywhere: "Invites last seven days", "Invite sent", "Resend the invite?". "Invite" as a verb stays. |
-| Two-step verification | `mfa_enrolled_at`, `mfa_required`, `POST /admin/users/{id}/mfa/reset`, TOTP | Two-step verification, MFA, 2FA, authenticator | **Two-step verification**; **authenticator app** for the device/app | One visible term for the factor. Keep MFA/TOTP in code and API field names only. |
+| Two-factor authentication | `mfa_enrolled_at`, `mfa_required`, `POST /admin/users/{id}/mfa/reset`, TOTP | Two-step verification, MFA, 2FA, authenticator | **Two-step verification** in explanatory copy; **2FA** in compact controls (table headers, chips, buttons, audit labels); **authenticator app** for the device/app | One full term and one documented short form. Keep MFA/TOTP in code and API field names only. |
 | Media | `media`; `visibility: public` / `private`; `original_filename`, `alt_text`, `uploader`; docs term "private evidence" | Media, Media library, files, content (in toggle help) | **Media** / **media file**; **Public** / **Private**; **Evidence** only for an approval attachment | Fix the visibility toggle sentence to talk about a file, not "content". Say "site", not "website". |
 | Enquiry | `enquiries`; `EnquiryStatus`: `New`, `In progress`, `Closed`; `EnquiryNote`; `first_replied_at`; `consent_notice_version_label` | Enquiries, messages, inbox; Notice | **Enquiries**; statuses **New / In progress / Closed**; **Internal notes**; **Privacy notice** | These enum values are already natural staff words, so keep them. Keep "Message" for the submitted body; replace "Notice" with "Privacy notice" and avoid "inbox" as a second name for Enquiries. |
 | Admin panel (self-reference) | — | admin panel, the admin, the app, CMS, Content desk, UK CMS, Leafclutch Admin | **Admin panel** in functional copy; **Leafclutch Admin** for browser title | Remove competing self-names from normal UI. "UK CMS" → "Admin panel"; "the CMS" → "the admin panel"; "the app" → "the admin panel". |
@@ -122,7 +122,7 @@ Backend names in backticks are traceability references; the bold text is the vis
 - Stats tiles: "Live content" → **"Content on the site"**; "Edits not live yet" → **"Edits not published yet"**.
 - "Content by section" / "By section" → **"Content by collection"** (matches `/admin/content/{collection}`) and description "Everything on the site, grouped by collection." The "All content" link currently goes to Page sections, so label it **"Page sections"** or point it to an actual all-content view.
 - Activity tile link "Audit" → **"Audit log"** (matches nav and the Recently changed link).
-- Staff & access: "Two-step coverage" → **"Two-step verification coverage"**; "enrolled in 2FA" → **"enrolled in two-step verification"**; "No pending invites." stays; "Invite people" stays (verb + invite noun).
+- Staff & access: "Two-step coverage" → **"2FA coverage"**; "enrolled in 2FA" stays; "No pending invites." stays; "Invite people" stays (verb + invite noun).
 
 ### Approvals
 
@@ -199,14 +199,12 @@ Backend collection is `faqs`, schema is `FAQ`, with fields `question` and `answe
   - Confirm dialogs: **"Resend the invite?"**, **"Revoke the invite?"**, descriptions use "invite".
   - Invite notice screen: **Invite link incomplete**, **Invite not valid**, **Invite expired**, **Invite already accepted**, **Invite service unavailable**; "Invites last seven days…".
   - Accept-invite metadata/title: **"Accept invite"**.
-- Two-step verification:
-  - Table header **MFA** → **Two-step** (or **Two-step verification** if space allows).
+- Two-step verification / 2FA:
+  - Full term **Two-step verification** stays in explanatory copy (sign-in footer, verification dialog, setup errors).
+  - Compact controls use **2FA**: table header **2FA**, row action and button **Reset 2FA**, confirm **"Reset 2FA?"**, toast **"Resetting 2FA…"**, dashboard **"2FA coverage"** / **"enrolled in 2FA"**, audit labels **"2FA set up"** / **"2FA reset"**.
   - Chips: use **Enrolled** / **Not enrolled** in both the table and the detail sheet (replace "MFA on / MFA off").
-  - Row action and button: **Reset two-step verification** (replace "Reset MFA").
   - Disabled row action label: **Not enrolled** (replace "No authenticator enrolled" where it is a status; keep "Add this account to your authenticator app" where referring to the app).
-  - Confirm dialog title: **"Reset two-step verification?"** (replace "Reset the authenticator?"); confirm button **"Reset two-step verification"**.
-  - Security description: "…a two-step verification reset makes the staff member set it up again."
-  - Sign-in and MFA form already say **two-step verification**; keep them as the reference copy.
+  - Security description: "…a 2FA reset makes the staff member set it up again."
 - Password reset copy: keep **"Send password reset"** / **"Send a password reset?"**; it matches the endpoint.
 
 ### Media
@@ -244,8 +242,8 @@ The backend audit vocabulary is append-only and documented in `Backend/docs/api.
 | `auth.invite` | Invite sent |
 | `auth.invite_accept` | Invite accepted |
 | `auth.password_reset` | Password reset requested |
-| `auth.mfa_enrolled` | Two-step verification set up |
-| `auth.mfa_reset` | Two-step verification reset |
+| `auth.mfa_enrolled` | 2FA set up |
+| `auth.mfa_reset` | 2FA reset |
 | `user.role_change` | Role changed |
 | `user.disable` | Account disabled |
 | `user.enable` | Account enabled |
@@ -299,7 +297,7 @@ Use a title-case fallback for any new snake_case value rather than rendering low
 - [ ] `Client contact` → `Approved by`
 - [ ] `Approved` / `Client approved` → `Active`; `Needs client approval` → `Needs approval`
 - [ ] `Expiring` → `Expiring soon`
-- [ ] `2FA` / `MFA` (visible) → `Two-step verification`
+- [ ] `MFA` (visible) → `Two-step verification` in explanatory copy or `2FA` in compact controls
 - [ ] `Revision` → `Version`
 - [ ] `Working copy` → `Draft`; `Live` (badge/version/copy) → `Published`
 - [ ] `Invitation` / `Invitations` → `Invite` / `Invites` (except `Invite` as a verb)

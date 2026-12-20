@@ -196,7 +196,7 @@ describe("StaffSummary", () => {
     ],
   }
 
-  it("shows the two-step coverage and the pending invite", () => {
+  it("shows the 2FA coverage and the pending invite", () => {
     render(<StaffSummary staff={staff} />)
 
     expect(screen.getByRole("region", { name: "Staff: 5 active" })).toBeInTheDocument()

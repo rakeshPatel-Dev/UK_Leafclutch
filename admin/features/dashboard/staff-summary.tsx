@@ -11,7 +11,7 @@ import { resendInviteAction } from "@/lib/actions/users"
 import type { StaffOverview } from "@/lib/api/dashboard"
 import { cn } from "@/lib/utils"
 
-/** Staff headcount, two-step coverage and the invites still waiting to be accepted. */
+/** Staff headcount, 2FA coverage and the invites still waiting to be accepted. */
 export function StaffSummary({ staff }: { staff: StaffOverview }) {
   const { trackResult } = useActionToast()
   const [pending, setPending] = useState<string | null>(null)
@@ -77,12 +77,12 @@ export function StaffSummary({ staff }: { staff: StaffOverview }) {
           </p>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">Two-step verification coverage</p>
+          <p className="text-sm text-muted-foreground">2FA coverage</p>
           <p className="mt-0.5 text-2xl font-semibold tabular-nums">
             {staff.mfaEnrolled}
             <span className="text-sm font-normal text-muted-foreground"> / {staff.active}</span>
           </p>
-          <p className="mt-0.5 text-sm text-muted-foreground">enrolled in two-step verification</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">enrolled in 2FA</p>
         </div>
       </div>
 
