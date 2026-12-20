@@ -4,6 +4,7 @@
 - **Date:** 2026-12-11
 - **Deciders:** Admin maintainers
 - **Related:** [`ARCHITECTURE.md`](../architecture/ARCHITECTURE.md) §5
+- **Amended by:** [0010](0010-instant-navigation-caching.md) — the stale window is now 5 minutes (300 s), the session is a private cache, picker records load client-side, and sign-out clears the client caches.
 
 ## Context
 
