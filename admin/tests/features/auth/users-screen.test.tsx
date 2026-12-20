@@ -30,6 +30,7 @@ vi.mock("@/hooks/use-action-toast", () => ({
     trackResult: async (promise: Promise<unknown>) => await promise,
   }),
 }))
+vi.mock("@/hooks/use-reduced-motion", () => ({ useReducedMotion: () => true }))
 
 import { UsersScreen } from "@/features/auth/users-screen"
 import type { AdminInviteWithStatus, AdminUser } from "@/lib/api/types"
