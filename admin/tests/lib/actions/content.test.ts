@@ -57,42 +57,22 @@ beforeEach(() => {
 })
 
 describe("saveContentDraft", () => {
-  it("reports the committed write as done when the read-back fails", async () => {
+  it("returns the saved version's record without a second read", async () => {
     api.saveDraft.mockResolvedValue(savedVersion)
-    api.readContent.mockRejectedValue(new Error("503 service unavailable"))
 
     const result = await saveContentDraft(input)
 
     expect(api.saveDraft).toHaveBeenCalledTimes(1)
+    expect(api.readContent).not.toHaveBeenCalled()
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.data).toMatchObject({
+        draft_state: "draft",
         draft_version_id: "v3",
         revision: 3,
         published_version_id: "v1",
+        approval: null,
       })
-    }
-  })
-
-  it("returns the re-read record when the read-back succeeds", async () => {
-    api.saveDraft.mockResolvedValue(savedVersion)
-    api.readContent.mockResolvedValue({
-      id: "r1",
-      slug: "how-long",
-      draft_state: "unpublished_changes",
-      draft_version_id: "v3",
-      published_version_id: "v1",
-      updated_by: { name: "Rakesh Patel" },
-      updated_at: "2026-12-11T09:00:00Z",
-      draft: { version_number: 3, data: {} },
-    })
-
-    const result = await saveContentDraft(input)
-
-    expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.data.revision).toBe(3)
-      expect(result.data.updatedBy).toBe("Rakesh Patel")
     }
   })
 

@@ -45,12 +45,14 @@ function revalidateContent(collection: Collection, path: string) {
   }
 }
 
-/** Best-effort record for a committed draft whose read-back failed. */
+/** The committed draft's record, derived from the version the server returned. */
 function recordFromVersion(record: ContentRecord, version: ContentVersion): ContentRecord {
   return {
     ...record,
     revision: version.version_number,
+    draft_state: "draft",
     draft_version_id: version.id,
+    approval: null,
     updatedBy: version.created_by?.name ?? record.updatedBy,
     updatedAt: formatUpdated(version.created_at),
   }
@@ -76,13 +78,9 @@ export async function saveContentDraft(input: {
 
   revalidateContent(input.collection, input.path)
 
-  // The draft is committed. A read-back failure must not be reported as a failed
-  // save, or the retry uses the stale version id and duplicates the draft.
-  try {
-    return { ok: true, data: toRecord(await readContent(input.collection, input.id)) }
-  } catch {
-    return { ok: true, data: recordFromVersion(input.record, version) }
-  }
+  // The committed version is enough for the record's pointer and state. Avoid a
+  // second read-back so save settles as quickly as the other write actions.
+  return { ok: true, data: recordFromVersion(input.record, version) }
 }
 
 export async function createContentRecord(input: {
