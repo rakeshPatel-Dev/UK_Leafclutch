@@ -412,6 +412,11 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   }
 
   const activeTab = SETTINGS_TABS.find((tab) => tab.id === active) ?? SETTINGS_TABS[0]
+  const activeGroups = activeTab.groups.map((group, index) =>
+    index === 0 && activeTab.description && !group.description
+      ? { ...group, description: activeTab.description }
+      : group,
+  )
   const state = contentState(record)
 
   return (
@@ -535,11 +540,6 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         </div>
 
         <div className="min-w-0">
-          {activeTab.description ? (
-            <p className="mb-6 max-w-[62ch] text-sm text-pretty text-muted-foreground">
-              {activeTab.description}
-            </p>
-          ) : null}
           <motion.div
             key={active}
             role="tabpanel"
@@ -552,7 +552,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
             className="outline-none"
           >
             <FieldGroupForm
-              groups={activeTab.groups}
+              groups={activeGroups}
               values={values[active]}
               baselineValues={saved[active]}
               idPrefix={`settings-${active}`}
