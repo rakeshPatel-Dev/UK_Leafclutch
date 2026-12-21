@@ -1,7 +1,7 @@
 "use client"
 
 import { ArrowLeft, GitCompareArrows, Loader2, X } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { Button } from "@/components/ui/button"
@@ -36,9 +36,11 @@ export function useVersionSnapshot({
   const [previous, setPrevious] = useState<ContentVersion | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const requestRef = useRef(0)
 
   async function open(versionId: string) {
     if (!recordId) return
+    const request = ++requestRef.current
 
     setVersion(null)
     setPrevious(null)
@@ -57,6 +59,9 @@ export function useVersionSnapshot({
         : Promise.resolve(null),
     ])
 
+    // The dialog was closed or another version was opened while this was loading.
+    if (requestRef.current !== request) return
+
     setLoading(false)
 
     if (!result.ok) {
@@ -69,6 +74,7 @@ export function useVersionSnapshot({
   }
 
   function close() {
+    requestRef.current += 1
     setVersion(null)
     setPrevious(null)
     setError(null)
