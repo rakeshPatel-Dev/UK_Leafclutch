@@ -5,6 +5,7 @@ import { EyeOff, Globe2, Send } from "lucide-react"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useRef, useState, type KeyboardEvent } from "react"
 import { useSession } from "@/components/providers/session-provider"
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EditorActionBar } from "@/components/shared/editor-action-bar"
 import { TabIndicator } from "@/components/shared/tab-indicator"
@@ -40,6 +41,7 @@ import type { LoadedSingleton } from "@/lib/api/content"
 import type { ContentVersion, ContentVersionSummary } from "@/lib/api/types"
 import { CONTENT_STATE_TONES, contentState, contentStateLabel } from "@/lib/content-state"
 import { asFormValues, cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
+import { saveKey } from "@/lib/save-queue"
 import type { SettingsTabId } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
@@ -76,21 +78,59 @@ function splitByTab(full: FormValues): Record<SettingsTabId, FormValues> {
 }
 
 export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
-  const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
-  const [full, setFull] = useState(() => cloneValues(settings.values))
-  const [record, setRecord] = useState(settings.record)
-  const [versionId, setVersionId] = useState(settings.record.draft_version_id)
-  const [meta, setMeta] = useState({
-    revision: settings.record.revision,
-    updatedBy: settings.record.updatedBy,
-    updatedAt: settings.record.updatedAt,
+  const key = saveKey("site-settings", settings.record.id)
+  const queue = useSaveQueue()
+  const [initial] = useState(() => {
+    const base = cloneValues(settings.values)
+    const entry = queue.getSnapshot().entries.find((item) => item.key === key)
+
+    if (!entry) {
+      return {
+        full: base,
+        values: splitByTab(base),
+        saved: splitByTab(base),
+        record: settings.record,
+        versionId: settings.record.draft_version_id,
+        meta: {
+          revision: settings.record.revision,
+          updatedBy: settings.record.updatedBy,
+          updatedAt: settings.record.updatedAt,
+        },
+        confirmed: base,
+      }
+    }
+
+    const payload = cloneValues(entry.payload)
+    const failed = entry.status === "failed"
+    const result =
+      entry.status === "succeeded" && entry.result && "draft_version_id" in entry.result
+        ? entry.result
+        : settings.record
+
+    return {
+      full: failed ? base : payload,
+      values: splitByTab(payload),
+      saved: splitByTab(failed ? base : payload),
+      record: result,
+      versionId: result.draft_version_id,
+      meta: {
+        revision: result.revision,
+        updatedBy: result.updatedBy,
+        updatedAt: result.updatedAt,
+      },
+      confirmed: entry.status === "succeeded" ? payload : base,
+    }
   })
-  const [values, setValues] = useState(() => splitByTab(settings.values))
-  const [saved, setSaved] = useState(() => splitByTab(settings.values))
-  const [busy, setBusy] = useState<"save" | "submit" | "publish" | "unpublish" | "restore" | null>(
-    null,
-  )
+  const [active, setActive] = useState<SettingsTabId>(TAB_IDS[0] ?? "company")
+  const [full, setFull] = useState(initial.full)
+  const [record, setRecord] = useState(initial.record)
+  const [versionId, setVersionId] = useState(initial.versionId)
+  const [meta, setMeta] = useState(initial.meta)
+  const [values, setValues] = useState(initial.values)
+  const [saved, setSaved] = useState(initial.saved)
+  const [busy, setBusy] = useState<"submit" | "publish" | "unpublish" | "restore" | null>(null)
   const pending = busy !== null
+  const confirmed = useRef(initial.confirmed)
   const [confirmPublish, setConfirmPublish] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const inReviewEdit = useInReviewEdit()
@@ -116,48 +156,70 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
   }, {})
   const hasDirty = SETTINGS_TABS.some((tab) => dirty[tab.id])
 
-  async function save(): Promise<boolean> {
-    if (pending) return false
-
-    setBusy("save")
+  function save(): Promise<boolean> {
+    if (pending) return Promise.resolve(false)
 
     // The unsaved-changes guard saves every dirty tab, so merge them all into
     // the single settings record rather than writing only the active tab.
-    const nextFull = SETTINGS_TABS.reduce((acc, tab) => ({ ...acc, ...values[tab.id] }), full)
-    const result = await trackResult(
-      saveContentDraft({
-        collection: "site-settings",
-        id: settings.record.id,
-        data: nextFull,
-        expectedVersionId: versionId,
-        path: "/settings",
-        record,
-      }),
-      { pending: "Saving settings…", success: "Settings saved" },
+    const nextFull = cloneValues(
+      SETTINGS_TABS.reduce((acc, tab) => ({ ...acc, ...values[tab.id] }), full),
     )
 
-    setBusy(null)
-
-    if (!result.ok) return false
-
-    inReviewEdit.reset()
     setFull(nextFull)
-    setRecord(result.data)
-    setVersionId(result.data.draft_version_id)
-    setMeta({
-      revision: result.data.revision,
-      updatedBy: result.data.updatedBy,
-      updatedAt: result.data.updatedAt,
-    })
     setSaved(splitByTab(nextFull))
 
-    return true
+    return queue.enqueue({
+      key,
+      subject: "site settings",
+      payload: nextFull,
+      expectedVersionId: versionId,
+      run: (expectedVersionId) =>
+        saveContentDraft({
+          collection: "site-settings",
+          id: settings.record.id,
+          data: nextFull,
+          expectedVersionId,
+          path: "/settings",
+          record,
+        }),
+    })
+  }
+
+  useSaveEvents((event) => {
+    if (event.key !== key) return
+
+    if (event.type === "failure") {
+      const confirmedFull = cloneValues(confirmed.current)
+      setFull(confirmedFull)
+      setSaved(splitByTab(confirmedFull))
+      return
+    }
+
+    if (!("draft_version_id" in event.result)) return
+
+    confirmed.current = cloneValues(event.payload)
+    if (event.final) {
+      setFull(cloneValues(event.payload))
+      setSaved(splitByTab(cloneValues(event.payload)))
+    }
+    inReviewEdit.reset()
+    setRecord(event.result)
+    setVersionId(event.result.draft_version_id)
+    setMeta({
+      revision: event.result.revision,
+      updatedBy: event.result.updatedBy,
+      updatedAt: event.result.updatedAt,
+    })
+  })
+
+  async function waitForSave(): Promise<boolean> {
+    if (hasDirty && !(await save())) return false
+    return queue.settle(key)
   }
 
   async function submitForReview() {
     if (pending) return
-
-    if (hasDirty && !(await save())) return
+    if (!(await waitForSave())) return
 
     setBusy("submit")
 
@@ -185,8 +247,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
 
   async function publish() {
     if (pending) return
-
-    if (hasDirty && !(await save())) return
+    if (!(await waitForSave())) return
 
     setBusy("publish")
 
@@ -215,6 +276,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
 
   async function unpublish() {
     if (pending) return
+    if (!(await queue.settle(key))) return
 
     setBusy("unpublish")
 
@@ -236,6 +298,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
     const nextRecord = result.data.record
     const nextValues = asFormValues(result.data.values)
 
+    confirmed.current = cloneValues(nextValues)
     setRecord(nextRecord)
     setVersionId(nextRecord.draft_version_id)
     setFull(nextValues)
@@ -289,6 +352,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
 
   async function restore(versionId: string) {
     if (pending) return
+    if (!(await queue.settle(key))) return
 
     setBusy("restore")
 
@@ -310,6 +374,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
     const nextRecord = result.data.record
     const nextValues = asFormValues(result.data.values)
 
+    confirmed.current = cloneValues(nextValues)
     setRecord(nextRecord)
     setVersionId(nextRecord.draft_version_id)
     setFull(nextValues)
@@ -362,7 +427,7 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
             <EditorActionBar
               dirty={hasDirty}
               pending={pending}
-              saving={busy === "save"}
+              saving={false}
               onDiscard={discard}
               onSave={save}
             />
@@ -514,7 +579,13 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         onContinue={inReviewEdit.continueEditing}
       />
 
-      <UnsavedChangesGuard dirty={hasDirty} onSave={save} />
+      <UnsavedChangesGuard
+        dirty={hasDirty}
+        onSave={() => {
+          void save()
+          return Promise.resolve(true)
+        }}
+      />
 
       <ConfirmDialog
         open={confirmPublish}

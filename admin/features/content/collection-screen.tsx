@@ -43,7 +43,7 @@ import {
   X,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { InlineAlert } from "@/components/shared/inline-alert"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -57,6 +57,7 @@ import { Pagination } from "@/components/shared/pagination"
 import { RevisionHistoryButton } from "@/components/shared/revision-line"
 import { SearchInput } from "@/components/shared/search-input"
 import { ViewTabs } from "@/components/shared/view-tabs"
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { useSession } from "@/components/providers/session-provider"
 import { useInvalidatePickerRecords } from "@/components/providers/picker-records-provider"
 import { Button } from "@/components/ui/button"
@@ -102,6 +103,7 @@ import {
   type ContentState,
 } from "@/lib/content-state"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
+import { parseSaveKey, saveKey } from "@/lib/save-queue"
 import type { FieldGroup, FieldOption } from "@/lib/types/fields"
 import type { FormValues } from "@/lib/types/forms"
 import { toneText } from "@/lib/tone"
@@ -155,15 +157,7 @@ type ViewState = {
 }
 
 type Busy =
-  | "create"
-  | "save"
-  | "submit"
-  | "publish"
-  | "unpublish"
-  | "delete"
-  | "restore"
-  | "approve"
-  | "reorder"
+  "create" | "submit" | "publish" | "unpublish" | "delete" | "restore" | "approve" | "reorder"
 
 /** Collections the API seeds and never lets the UI create or delete. */
 const FIXED_COLLECTIONS = new Set<Collection>(["page-sections", "legal-pages", "site-settings"])
@@ -350,6 +344,18 @@ export function CollectionScreen({
   const [page, setPage] = useState(0)
   const [busy, setBusy] = useState<Busy | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const queue = useSaveQueue()
+  const confirmed = useRef<Record<string, FormValues>>(
+    Object.fromEntries(
+      views.flatMap((entry) =>
+        entry.records.map((record) => [
+          saveKey(entry.collection, record.id),
+          cloneValues(entry.values[record.id] ?? {}),
+        ]),
+      ),
+    ),
+  )
+  const hydrated = useRef(false)
   const { trackResult } = useActionToast()
   const invalidatePickers = useInvalidatePickerRecords()
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
@@ -447,119 +453,195 @@ export function CollectionScreen({
     }
   }, [showList, view.collection, recordId, historyKey])
 
-  async function persistDraft(): Promise<ContentRecord | null> {
-    if (!record) return null
+  function enqueueDraft(
+    targetView: CollectionViewConfig,
+    targetRecord: ContentRecord,
+    data: FormValues,
+  ): Promise<boolean> {
+    const key = saveKey(targetView.collection, targetRecord.id)
+    const snapshot = cloneValues(data)
 
-    const result = await trackResult(
-      saveContentDraft({
-        collection: view.collection,
-        id: record.id,
-        data: values,
-        expectedVersionId: record.draft_version_id,
-        path: view.path,
-        record,
-      }),
-      { pending: `Saving ${noun} draft…`, success: `${noun} draft saved` },
-    )
-
-    if (!result.ok) return null
-
-    if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
-    inReviewEdit.reset()
     setViewState((state) => ({
       ...state,
-      [viewId]: {
-        ...state[viewId],
-        records: state[viewId].records.map((entry) =>
-          entry.id === record.id ? result.data : entry,
-        ),
-        saved: { ...state[viewId].saved, [record.id]: cloneValues(values) },
+      [targetView.id]: {
+        ...state[targetView.id],
+        saved: {
+          ...state[targetView.id].saved,
+          [targetRecord.id]: cloneValues(snapshot),
+        },
       },
     }))
 
-    return result.data
+    return queue.enqueue({
+      key,
+      subject: targetView.singular,
+      payload: snapshot,
+      expectedVersionId: targetRecord.draft_version_id,
+      run: (expectedVersionId) =>
+        saveContentDraft({
+          collection: targetView.collection,
+          id: targetRecord.id,
+          data: snapshot,
+          expectedVersionId,
+          path: targetView.path,
+          record: targetRecord,
+        }),
+    })
   }
 
-  async function save(): Promise<boolean> {
-    if (!record || pending) return false
+  function save(): Promise<boolean> {
+    if (!record || pending) return Promise.resolve(false)
 
-    setBusy("save")
     setError(null)
-    const saved = await persistDraft()
-    setBusy(null)
-    return saved !== null
+    return enqueueDraft(view, record, values)
   }
 
   /**
    * Persist every dirty record across all views, for the unsaved-changes guard:
    * its Save must not write only the open record and lose the others' edits.
    */
-  async function saveAllDirty(): Promise<boolean> {
-    if (pending) return false
+  function saveAllDirty(): Promise<boolean> {
+    if (pending) return Promise.resolve(false)
 
-    const jobs: {
-      viewId: string
-      view: CollectionViewConfig
-      record: ContentRecord
-      values: FormValues
-    }[] = []
+    const jobs: Promise<boolean>[] = []
 
-    for (const view of views) {
-      const entry = viewState[view.id]
+    for (const entryView of views) {
+      const entry = viewState[entryView.id]
       for (const item of entry.records) {
         if (isSameValues(entry.values[item.id], entry.saved[item.id])) continue
-        jobs.push({ viewId: view.id, view, record: item, values: entry.values[item.id] })
+        jobs.push(enqueueDraft(entryView, item, entry.values[item.id]))
       }
     }
 
-    if (jobs.length === 0) return true
+    if (jobs.length === 0) return Promise.resolve(true)
+    return Promise.all(jobs).then((results) => results.every(Boolean))
+  }
 
-    setBusy("save")
-    setError(null)
+  useSaveEvents((event) => {
+    const { collection, id } = parseSaveKey(event.key)
+    if (!views.some((entry) => entry.collection === collection)) return
 
-    const results = await Promise.all(
-      jobs.map((job) =>
-        saveContentDraft({
-          collection: job.view.collection,
-          id: job.record.id,
-          data: job.values,
-          expectedVersionId: job.record.draft_version_id,
-          path: job.view.path,
-          record: job.record,
-        }),
-      ),
-    )
+    if (event.type === "failure") {
+      setViewState((state) => {
+        let changed = false
+        const next = { ...state }
 
-    const failed = results.find((result) => !result.ok)
-    if (failed && !failed.ok) {
-      setError(failed.message)
-      setBusy(null)
-      return false
+        for (const entryView of views) {
+          if (entryView.collection !== collection) continue
+          const entry = next[entryView.id]
+          if (!entry?.records.some((item) => item.id === id)) continue
+          next[entryView.id] = {
+            ...entry,
+            saved: {
+              ...entry.saved,
+              [id]: cloneValues(confirmed.current[event.key] ?? {}),
+            },
+          }
+          changed = true
+        }
+
+        return changed ? next : state
+      })
+      return
     }
 
+    if (!("draft_version_id" in event.result)) return
+
+    const result = event.result
+    confirmed.current[event.key] = cloneValues(event.payload)
+    if (event.final) {
+      setViewState((state) => {
+        let changed = false
+        const next = { ...state }
+        for (const entryView of views) {
+          if (entryView.collection !== collection) continue
+          const entry = next[entryView.id]
+          if (!entry?.records.some((item) => item.id === id)) continue
+          next[entryView.id] = {
+            ...entry,
+            saved: { ...entry.saved, [id]: cloneValues(event.payload) },
+          }
+          changed = true
+        }
+        return changed ? next : state
+      })
+    }
+    if (PICKER_COLLECTIONS.has(collection)) invalidatePickers()
+    inReviewEdit.reset()
+
     setViewState((state) => {
+      let changed = false
       const next = { ...state }
 
-      jobs.forEach((job, index) => {
-        const result = results[index]
-        if (!result.ok) return
-
-        const entry = next[job.viewId]
-        next[job.viewId] = {
+      for (const entryView of views) {
+        if (entryView.collection !== collection) continue
+        const entry = next[entryView.id]
+        if (!entry?.records.some((item) => item.id === id)) continue
+        next[entryView.id] = {
           ...entry,
-          records: entry.records.map((item) => (item.id === job.record.id ? result.data : item)),
-          saved: { ...entry.saved, [job.record.id]: cloneValues(job.values) },
+          records: entry.records.map((item) => (item.id === id ? result : item)),
         }
-      })
+        changed = true
+      }
 
-      return next
+      return changed ? next : state
     })
+  })
 
-    if (jobs.some((job) => PICKER_COLLECTIONS.has(job.view.collection))) invalidatePickers()
-    inReviewEdit.reset()
-    setBusy(null)
-    return true
-  }
+  useEffect(() => {
+    if (hydrated.current) return
+    hydrated.current = true
+
+    const entries = queue.getSnapshot().entries
+    if (entries.length === 0) return
+
+    const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+
+    setViewState((state) => {
+      let anyChanged = false
+      const next = { ...state }
+
+      for (const entryView of views) {
+        const entryState = next[entryView.id]
+        if (!entryState) continue
+
+        let values = entryState.values
+        let saved = entryState.saved
+        let records = entryState.records
+        let changed = false
+
+        for (const item of entryState.records) {
+          const key = saveKey(entryView.collection, item.id)
+          const entry = byKey.get(key)
+          if (!entry) continue
+
+          const payload = cloneValues(entry.payload)
+          values = { ...values, [item.id]: payload }
+          saved = {
+            ...saved,
+            [item.id]:
+              entry.status === "failed"
+                ? cloneValues(confirmed.current[key] ?? {})
+                : cloneValues(payload),
+          }
+          changed = true
+
+          if (entry.status === "succeeded" && entry.result && "draft_version_id" in entry.result) {
+            const result = entry.result
+            confirmed.current[key] = payload
+            records = records.map((record) => (record.id === item.id ? result : record))
+          }
+        }
+
+        if (changed) {
+          anyChanged = true
+          next[entryView.id] = { ...entryState, records, values, saved }
+        }
+      }
+
+      return anyChanged ? next : state
+    })
+  }, [queue, views])
 
   function replaceRecord(next: ContentRecord) {
     inReviewEdit.reset()
@@ -577,7 +659,11 @@ export function CollectionScreen({
 
     setBusy("submit")
 
-    if (dirty && !(await persistDraft())) {
+    if (dirty && !(await enqueueDraft(view, record, values))) {
+      setBusy(null)
+      return
+    }
+    if (!(await queue.settle(saveKey(view.collection, record.id)))) {
       setBusy(null)
       return
     }
@@ -603,7 +689,11 @@ export function CollectionScreen({
 
     setBusy("publish")
 
-    if (dirty && !(await persistDraft())) {
+    if (dirty && !(await enqueueDraft(view, record, values))) {
+      setBusy(null)
+      return
+    }
+    if (!(await queue.settle(saveKey(view.collection, record.id)))) {
       setBusy(null)
       return
     }
@@ -626,6 +716,8 @@ export function CollectionScreen({
 
   async function unpublish() {
     if (!record || pending) return
+    const key = saveKey(view.collection, record.id)
+    if (!(await queue.settle(key))) return
 
     setBusy("unpublish")
 
@@ -644,6 +736,8 @@ export function CollectionScreen({
     if (!result.ok) return
 
     const { record: next, values: nextValues } = result.data
+    confirmed.current[key] = cloneValues(nextValues)
+    queue.forget(key)
 
     setViewState((state) => ({
       ...state,
@@ -658,6 +752,8 @@ export function CollectionScreen({
 
   async function remove() {
     if (!record || pending) return
+    const key = saveKey(view.collection, record.id)
+    if (!(await queue.settle(key))) return
 
     setBusy("delete")
 
@@ -677,6 +773,8 @@ export function CollectionScreen({
     if (!result.ok) return
 
     if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
+    delete confirmed.current[key]
+    queue.forget(key)
 
     if (!showList) {
       router.push(view.path)
@@ -741,6 +839,8 @@ export function CollectionScreen({
 
   async function restore(versionId: string) {
     if (!record || pending) return
+    const key = saveKey(view.collection, record.id)
+    if (!(await queue.settle(key))) return
 
     setBusy("restore")
     setVersionsError(null)
@@ -760,6 +860,8 @@ export function CollectionScreen({
     if (!result.ok) return
 
     const { record: next, values: nextValues } = result.data
+    confirmed.current[key] = cloneValues(nextValues)
+    queue.forget(key)
 
     replaceRecord(next)
     setViewState((state) => ({
@@ -779,16 +881,22 @@ export function CollectionScreen({
     setBusy("approve")
     setError(null)
 
+    const key = saveKey(view.collection, record.id)
     let current = record
     if (dirty) {
-      const persisted = await persistDraft()
+      const persisted = await enqueueDraft(view, record, values)
 
       if (!persisted) {
         setBusy(null)
         return
       }
 
-      current = persisted
+      const entry = queue.getSnapshot().entries.find((item) => item.key === key)
+      if (entry?.result && "draft_version_id" in entry.result) current = entry.result
+    }
+    if (!(await queue.settle(key))) {
+      setBusy(null)
+      return
     }
 
     if (!current.draft_version_id) {
@@ -811,6 +919,7 @@ export function CollectionScreen({
     if (!result.ok) return
 
     const { record: next, values: nextValues } = result.data
+    confirmed.current[key] = cloneValues(nextValues)
 
     replaceRecord(next)
     setViewState((state) => ({
@@ -860,6 +969,7 @@ export function CollectionScreen({
     if (PICKER_COLLECTIONS.has(view.collection)) invalidatePickers()
 
     const created = result.data
+    confirmed.current[saveKey(view.collection, created.record.id)] = cloneValues(created.values)
 
     setViewState((state) => ({
       ...state,
@@ -1074,7 +1184,7 @@ export function CollectionScreen({
             <EditorActionBar
               dirty={dirty}
               pending={pending}
-              saving={busy === "save"}
+              saving={false}
               onDiscard={discard}
               onSave={save}
             />
@@ -1549,7 +1659,13 @@ export function CollectionScreen({
         onContinue={inReviewEdit.continueEditing}
       />
 
-      <UnsavedChangesGuard dirty={hasDirty} onSave={saveAllDirty} />
+      <UnsavedChangesGuard
+        dirty={hasDirty}
+        onSave={() => {
+          void saveAllDirty()
+          return Promise.resolve(true)
+        }}
+      />
 
       {showList ? (
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>

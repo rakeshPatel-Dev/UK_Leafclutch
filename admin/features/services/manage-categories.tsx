@@ -1,8 +1,9 @@
 "use client"
 
 import { EyeOff, Globe2, MoreHorizontal, Pencil, Plus, Tag, Trash2, X } from "lucide-react"
-import { useState, type Dispatch, type SetStateAction } from "react"
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { Chip } from "@/components/shared/chip"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -46,7 +47,8 @@ import {
   contentStateLabel,
   type ContentRecord,
 } from "@/lib/content-state"
-import { asString, getFieldValue, setFieldValue } from "@/lib/forms"
+import { asString, cloneValues, getFieldValue, setFieldValue } from "@/lib/forms"
+import { parseSaveKey, saveKey } from "@/lib/save-queue"
 import type { FormValues } from "@/lib/types/forms"
 
 const CATEGORY_FORM_FIELDS = CATEGORY_FIELDS[0]?.fields ?? []
@@ -70,6 +72,9 @@ export function ManageCategories({
   const [editing, setEditing] = useState<Draft | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<ContentRecord | null>(null)
   const [pending, setPending] = useState(false)
+  const queue = useSaveQueue()
+  const confirmed = useRef<Record<string, FormValues>>(cloneValues(categories.values))
+  const hydrated = useRef(false)
   const { trackResult } = useActionToast()
 
   function nameOf(id: string): string {
@@ -88,7 +93,16 @@ export function ManageCategories({
   }
 
   function openEdit(record: ContentRecord) {
-    setEditing({ record, values: { ...(categories.values[record.id] ?? {}) } })
+    const entry = queue
+      .getSnapshot()
+      .entries.find(
+        (item) =>
+          item.key === saveKey("service-categories", record.id) && item.status !== "succeeded",
+      )
+    setEditing({
+      record,
+      values: cloneValues(entry ? entry.payload : (categories.values[record.id] ?? {})),
+    })
   }
 
   async function save() {
@@ -99,34 +113,35 @@ export function ManageCategories({
 
     if (name === "") return
 
-    setPending(true)
-
     if (draft.record) {
-      const id = draft.record.id
-      const result = await trackResult(
-        saveContentDraft({
-          collection: "service-categories",
-          id,
-          data: draft.values,
-          expectedVersionId: draft.record.draft_version_id,
-          path: "/services",
-          record: draft.record,
-        }),
-        { pending: "Saving category…", success: "Category saved" },
-      )
+      const record = draft.record
+      const id = record.id
+      const snapshot = cloneValues(draft.values)
 
-      setPending(false)
-
-      if (!result.ok) return
-
-      onChange((current) => ({
-        records: current.records.map((record) => (record.id === id ? result.data : record)),
-        values: { ...current.values, [id]: draft.values },
-      }))
       setEditing(null)
+      onChange((current) => ({
+        ...current,
+        values: { ...current.values, [id]: snapshot },
+      }))
+      void queue.enqueue({
+        key: saveKey("service-categories", id),
+        subject: `category “${name}”`,
+        payload: snapshot,
+        expectedVersionId: record.draft_version_id,
+        run: (expectedVersionId) =>
+          saveContentDraft({
+            collection: "service-categories",
+            id,
+            data: snapshot,
+            expectedVersionId,
+            path: "/services",
+            record,
+          }),
+      })
       return
     }
 
+    setPending(true)
     const id = crypto.randomUUID()
     const result = await trackResult(
       createContentRecord({
@@ -142,6 +157,7 @@ export function ManageCategories({
 
     if (!result.ok) return
 
+    confirmed.current[result.data.record.id] = cloneValues(result.data.values)
     onChange((current) => ({
       records: [...current.records, result.data.record],
       values: { ...current.values, [result.data.record.id]: result.data.values },
@@ -149,8 +165,64 @@ export function ManageCategories({
     setEditing(null)
   }
 
+  useSaveEvents((event) => {
+    const { collection, id } = parseSaveKey(event.key)
+    if (collection !== "service-categories") return
+
+    if (event.type === "failure") {
+      onChange((current) => ({
+        ...current,
+        values: { ...current.values, [id]: cloneValues(confirmed.current[id] ?? {}) },
+      }))
+      return
+    }
+
+    if (!("draft_version_id" in event.result)) return
+
+    const result = event.result
+    confirmed.current[id] = cloneValues(event.payload)
+    onChange((current) => ({
+      ...current,
+      records: current.records.map((record) => (record.id === id ? result : record)),
+      ...(event.final ? { values: { ...current.values, [id]: cloneValues(event.payload) } } : {}),
+    }))
+  })
+
+  useEffect(() => {
+    if (hydrated.current) return
+    hydrated.current = true
+
+    const entries = queue
+      .getSnapshot()
+      .entries.filter((entry) => parseSaveKey(entry.key).collection === "service-categories")
+    if (entries.length === 0) return
+
+    for (const entry of entries) {
+      const { id } = parseSaveKey(entry.key)
+      if (entry.status === "failed") continue
+
+      const payload = cloneValues(entry.payload)
+      onChange((current) => {
+        const result =
+          entry.status === "succeeded" && entry.result && "draft_version_id" in entry.result
+            ? entry.result
+            : undefined
+        return {
+          ...current,
+          records: result
+            ? current.records.map((record) => (record.id === id ? result : record))
+            : current.records,
+          values: { ...current.values, [id]: payload },
+        }
+      })
+      if (entry.status === "succeeded") confirmed.current[id] = payload
+    }
+  }, [onChange, queue])
+
   async function publish(record: ContentRecord) {
     if (pending) return
+    const key = saveKey("service-categories", record.id)
+    if (!(await queue.settle(key))) return
 
     setPending(true)
 
@@ -174,6 +246,8 @@ export function ManageCategories({
 
   async function unpublish(record: ContentRecord) {
     if (pending) return
+    const key = saveKey("service-categories", record.id)
+    if (!(await queue.settle(key))) return
 
     setPending(true)
 
@@ -205,6 +279,8 @@ export function ManageCategories({
     if (!confirmDelete || pending) return
 
     const target = confirmDelete
+    const key = saveKey("service-categories", target.id)
+    if (!(await queue.settle(key))) return
 
     setPending(true)
 
@@ -218,10 +294,12 @@ export function ManageCategories({
 
     if (!result.ok) return
 
+    delete confirmed.current[target.id]
+    queue.forget(key)
     onChange((current) => ({
       records: current.records.filter((record) => record.id !== target.id),
       values: Object.fromEntries(
-        Object.entries(current.values).filter(([key]) => key !== target.id),
+        Object.entries(current.values).filter(([entryKey]) => entryKey !== target.id),
       ),
     }))
   }

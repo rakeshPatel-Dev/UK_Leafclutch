@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState, type ReactNode } from "react"
+import { SaveQueueProvider } from "@/components/providers/save-queue-provider"
 import { ThemeBoot } from "@/components/shared/theme-boot"
 import { isApiError } from "@/lib/api/errors"
 
@@ -33,7 +34,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeBoot />
-      {children}
+      <SaveQueueProvider>{children}</SaveQueueProvider>
     </QueryClientProvider>
   )
 }

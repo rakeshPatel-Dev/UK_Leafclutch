@@ -17,13 +17,16 @@ import {
   CONTENT_STATE_TONES,
   contentState,
   contentStateLabel,
+  type ContentRecord,
   type ContentState,
 } from "@/lib/content-state"
 import { cloneValues, isSameValues, asFormValues } from "@/lib/forms"
+import { saveKey } from "@/lib/save-queue"
 import { SECTION_KEYS, type SectionKey } from "@/lib/types/content"
 import { SECTION_DEFINITIONS } from "@/config/section-fields"
 import type { FormValue, FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { useSession } from "@/components/providers/session-provider"
 import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
@@ -54,26 +57,67 @@ function versionValues(version: ContentVersion): FormValues {
 }
 
 export function SectionsEditor({ sections }: { sections: Record<SectionKey, LoadedSection> }) {
+  const queue = useSaveQueue()
+  const [initial] = useState(() => {
+    const base = initialValues(sections)
+    const values = initialValues(sections)
+    const saved = initialValues(sections)
+    const confirmed = initialValues(sections)
+    const meta = Object.fromEntries(
+      SECTION_KEYS.map((key) => [
+        key,
+        sections[key]?.meta ?? {
+          status: "draft" as ContentState,
+          revision: 0,
+          updatedBy: "Unknown",
+          updatedAt: "",
+        },
+      ]),
+    ) as Record<SectionKey, SectionMeta>
+    const versions = Object.fromEntries(
+      SECTION_KEYS.map((key) => [key, sections[key]?.record.draft_version_id ?? null]),
+    ) as Record<SectionKey, string | null>
+
+    for (const key of SECTION_KEYS) {
+      const recordId = sections[key]?.record.id
+      const entry = queue
+        .getSnapshot()
+        .entries.find((item) => item.key === saveKey("page-sections", recordId ?? ""))
+      if (!entry) continue
+
+      const payload = cloneValues(entry.payload)
+      values[key] = payload
+
+      if (entry.status === "failed") {
+        saved[key] = cloneValues(base[key])
+        continue
+      }
+
+      saved[key] = cloneValues(payload)
+
+      if (entry.status === "succeeded" && entry.result && "draft_version_id" in entry.result) {
+        const record = entry.result
+        confirmed[key] = cloneValues(payload)
+        versions[key] = record.draft_version_id
+        meta[key] = {
+          status: contentState(record),
+          revision: record.revision,
+          updatedBy: record.updatedBy,
+          updatedAt: record.updatedAt,
+        }
+      }
+    }
+
+    return { values, saved, meta, versions, confirmed }
+  })
   const [active, setActive] = useState<SectionKey>("hero")
-  const [values, setValues] = useState<Record<SectionKey, FormValues>>(() =>
-    initialValues(sections),
-  )
-  const [saved, setSaved] = useState<Record<SectionKey, FormValues>>(() => initialValues(sections))
-  const [meta, setMeta] = useState<Record<SectionKey, SectionMeta>>(
-    () =>
-      Object.fromEntries(
-        SECTION_KEYS.map((key) => [
-          key,
-          sections[key]?.meta ?? {
-            status: "draft" as ContentState,
-            revision: 0,
-            updatedBy: "Unknown",
-            updatedAt: "",
-          },
-        ]),
-      ) as Record<SectionKey, SectionMeta>,
-  )
-  const [pending, setPending] = useState(false)
+  const [values, setValues] = useState(initial.values)
+  const [saved, setSaved] = useState(initial.saved)
+  const [meta, setMeta] = useState(initial.meta)
+  const [versions, setVersions] = useState(initial.versions)
+  const [busy, setBusy] = useState<"restore" | null>(null)
+  const pending = busy !== null
+  const confirmed = useRef<Record<SectionKey, FormValues>>(initial.confirmed)
   const inReviewEdit = useInReviewEdit()
   const { trackResult } = useActionToast()
   const { role } = useSession()
@@ -82,12 +126,6 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   const [historyVersions, setHistoryVersions] = useState<ContentVersionSummary[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
-  const [versions, setVersions] = useState<Record<SectionKey, string | null>>(
-    () =>
-      Object.fromEntries(
-        SECTION_KEYS.map((key) => [key, sections[key]?.record.draft_version_id ?? null]),
-      ) as Record<SectionKey, string | null>,
-  )
   const tabRefs = useRef(new Map<SectionKey, HTMLButtonElement>())
   const reduceMotion = useReducedMotion()
   const verticalTabs = useMediaQuery("(min-width: 1024px)")
@@ -111,48 +149,50 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   }
   const hasDirty = SECTION_KEYS.some((key) => dirty[key])
 
-  async function saveSection(key: SectionKey): Promise<boolean> {
-    const section = sections[key]
-    if (!section || pending) return false
+  function keyFor(key: SectionKey): string {
+    return saveKey("page-sections", sections[key]?.record.id ?? "")
+  }
 
-    setPending(true)
-
-    const result = await trackResult(
-      saveContentDraft({
-        collection: "page-sections",
-        id: section.record.id,
-        data: { collection: "page-sections", payload: cloneValues(values[key]) },
-        expectedVersionId: versions[key],
-        path: "/sections",
-        record: section.record,
-      }),
-      {
-        pending: `Saving ${SECTION_DEFINITIONS[key].title} section…`,
-        success: `${SECTION_DEFINITIONS[key].title} section saved`,
-      },
-    )
-
-    setPending(false)
-
-    if (!result.ok) return false
-
-    inReviewEdit.reset()
-    const record = result.data
-    const createdVersion = record.draft_version_id !== versions[key]
-
+  function applyRecord(key: SectionKey, record: ContentRecord) {
     setVersions((current) => ({ ...current, [key]: record.draft_version_id }))
-    setSaved((current) => ({ ...current, [key]: cloneValues(values[key]) }))
     setMeta((current) => ({
       ...current,
       [key]: {
         status: contentState(record),
-        revision: createdVersion ? current[key].revision + 1 : current[key].revision,
+        revision: record.revision,
         updatedBy: record.updatedBy,
         updatedAt: record.updatedAt,
       },
     }))
+  }
 
-    return true
+  function persistSection(key: SectionKey): Promise<boolean> {
+    const section = sections[key]
+    if (!section) return Promise.resolve(false)
+
+    const snapshot = cloneValues(values[key])
+    setSaved((current) => ({ ...current, [key]: snapshot }))
+
+    return queue.enqueue({
+      key: keyFor(key),
+      subject: `${SECTION_DEFINITIONS[key].title.toLowerCase()} section`,
+      payload: snapshot,
+      expectedVersionId: versions[key],
+      run: (expectedVersionId) =>
+        saveContentDraft({
+          collection: "page-sections",
+          id: section.record.id,
+          data: { collection: "page-sections", payload: snapshot },
+          expectedVersionId,
+          path: "/sections",
+          record: section.record,
+        }),
+    })
+  }
+
+  function saveSection(key: SectionKey): Promise<boolean> {
+    if (pending) return Promise.resolve(false)
+    return persistSection(key)
   }
 
   function discardSection(key: SectionKey) {
@@ -160,14 +200,34 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   }
 
   /** Persist every dirty section, for the unsaved-changes guard. */
-  async function saveAll(): Promise<boolean> {
-    for (const key of SECTION_KEYS) {
-      if (!dirty[key]) continue
-      if (!(await saveSection(key))) return false
+  function saveAll(): Promise<boolean> {
+    const jobs = SECTION_KEYS.filter((key) => dirty[key]).map((key) => saveSection(key))
+    if (jobs.length === 0) return Promise.resolve(true)
+    return Promise.all(jobs).then((results) => results.every(Boolean))
+  }
+
+  useSaveEvents((event) => {
+    const key = SECTION_KEYS.find((entry) => keyFor(entry) === event.key)
+    if (!key) return
+
+    if (event.type === "failure") {
+      setSaved((current) => ({
+        ...current,
+        [key]: cloneValues(confirmed.current[key] ?? {}),
+      }))
+      return
     }
 
-    return true
-  }
+    if (!("draft_version_id" in event.result)) return
+
+    const record = event.result
+    confirmed.current[key] = cloneValues(event.payload)
+    if (event.final) {
+      setSaved((current) => ({ ...current, [key]: cloneValues(event.payload) }))
+    }
+    inReviewEdit.reset()
+    applyRecord(key, record)
+  })
 
   async function openHistory() {
     const section = sections[active]
@@ -206,9 +266,10 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
   async function restore(versionId: string) {
     const section = sections[active]
     if (!section || pending) return
+    if (!(await queue.settle(keyFor(active)))) return
 
     const key = active
-    setPending(true)
+    setBusy("restore")
 
     const result = await trackResult(
       rollbackContentRecord({
@@ -223,7 +284,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
       },
     )
 
-    setPending(false)
+    setBusy(null)
 
     if (!result.ok) return
 
@@ -231,18 +292,10 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
     const { record } = result.data
     const nextValues = asFormValues((result.data.values as { payload?: FormValue }).payload)
 
-    setVersions((current) => ({ ...current, [key]: record.draft_version_id }))
+    confirmed.current[key] = cloneValues(nextValues)
     setValues((current) => ({ ...current, [key]: nextValues }))
     setSaved((current) => ({ ...current, [key]: cloneValues(nextValues) }))
-    setMeta((current) => ({
-      ...current,
-      [key]: {
-        ...current[key],
-        status: contentState(record),
-        updatedBy: record.updatedBy,
-        updatedAt: record.updatedAt,
-      },
-    }))
+    applyRecord(key, record)
     setHistoryOpen(false)
   }
 
@@ -285,9 +338,9 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
             <EditorActionBar
               dirty={dirty[active]}
               pending={pending}
-              saving={pending}
+              saving={false}
               onDiscard={() => discardSection(active)}
-              onSave={() => saveSection(active)}
+              onSave={() => void saveSection(active)}
             />
           </div>
         }
@@ -400,7 +453,13 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         onContinue={inReviewEdit.continueEditing}
       />
 
-      <UnsavedChangesGuard dirty={hasDirty} onSave={saveAll} />
+      <UnsavedChangesGuard
+        dirty={hasDirty}
+        onSave={() => {
+          void saveAll()
+          return Promise.resolve(true)
+        }}
+      />
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="max-w-xl">
@@ -418,7 +477,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               loading={historyLoading}
               error={historyError}
               publishedVersionId={sections[active]?.record.published_version_id ?? null}
-              draftVersionId={sections[active]?.record.draft_version_id ?? null}
+              draftVersionId={versions[active]}
               canRestore={isAdmin}
               pending={pending}
               onRestore={restore}

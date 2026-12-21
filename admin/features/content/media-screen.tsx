@@ -5,6 +5,7 @@ import NextImage from "next/image"
 import { useEffect, useRef, useState, type DragEvent } from "react"
 import filePlaceholder from "@/components/icons/file_placeholder.webp"
 import imagePlaceholder from "@/components/icons/image_placeholder.webp"
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { useSession } from "@/components/providers/session-provider"
 import { useInvalidatePickerRecords } from "@/components/providers/picker-records-provider"
 import { AnimatedList } from "@/components/shared/animated-list"
@@ -47,6 +48,7 @@ import { loadMedia, loadMediaPage, removeMedia, saveMedia } from "@/lib/actions/
 import type { Media, MediaPatch } from "@/lib/api/types"
 import { asString, cloneValues, isSameValues } from "@/lib/forms"
 import { ACCEPTED_MEDIA_TYPES, isImageMedia, isPdfMedia } from "@/lib/media-types"
+import { parseSaveKey, saveKey } from "@/lib/save-queue"
 import { formatDate } from "@/lib/time"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
@@ -124,23 +126,51 @@ export function MediaScreen({
   initialRecords: Media[]
   initialCursor: string | null
 }) {
-  const [records, setRecords] = useState<Media[]>(initialRecords)
+  const queue = useSaveQueue()
+  const [initial] = useState(() => {
+    const base = Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)]))
+    const values = Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)]))
+    const saved = Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)]))
+    const confirmed = Object.fromEntries(
+      initialRecords.map((record) => [record.id, toValues(record)]),
+    )
+    let records = initialRecords
+    const entries = queue
+      .getSnapshot()
+      .entries.filter((entry) => parseSaveKey(entry.key).collection === "media")
+
+    for (const entry of entries) {
+      const { id } = parseSaveKey(entry.key)
+      if (!base[id]) continue
+
+      const payload = cloneValues(entry.payload)
+      values[id] = payload
+      saved[id] = entry.status === "failed" ? cloneValues(base[id]) : cloneValues(payload)
+
+      if (entry.status === "succeeded" && entry.result) {
+        const result = entry.result
+        if ("draft_version_id" in result) continue
+        confirmed[id] = payload
+        records = records.map((record) => (record.id === id ? result : record))
+      }
+    }
+
+    return { values, saved, confirmed, records }
+  })
+  const [records, setRecords] = useState(initial.records)
   const [cursor, setCursor] = useState<string | null>(initialCursor)
   const [loadingMore, setLoadingMore] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [values, setValues] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)])),
-  )
-  const [saved, setSaved] = useState<Record<string, FormValues>>(() =>
-    Object.fromEntries(initialRecords.map((record) => [record.id, toValues(record)])),
-  )
+  const [values, setValues] = useState<Record<string, FormValues>>(initial.values)
+  const [saved, setSaved] = useState<Record<string, FormValues>>(initial.saved)
   const [activeId, setActiveId] = useState(initialRecords[0]?.id ?? "")
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [visibility, setVisibility] = useState<"all" | "public" | "private">("all")
   const [type, setType] = useState<"all" | "images" | "documents">("all")
   const [pending, setPending] = useState(false)
+  const confirmed = useRef<Record<string, FormValues>>(initial.confirmed)
   const { track, trackResult } = useActionToast()
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [uploadAlt, setUploadAlt] = useState("")
@@ -187,6 +217,7 @@ export function MediaScreen({
       setRecords((current) => current.map((record) => (record.id === fresh.id ? fresh : record)))
 
       if (!dirtyRef.current) {
+        confirmed.current[fresh.id] = toValues(fresh)
         setValues((current) => ({ ...current, [fresh.id]: toValues(fresh) }))
         setSaved((current) => ({ ...current, [fresh.id]: toValues(fresh) }))
       }
@@ -229,6 +260,7 @@ export function MediaScreen({
   function mergeValues(items: Media[]) {
     const defaults = Object.fromEntries(items.map((record) => [record.id, toValues(record)]))
 
+    confirmed.current = { ...defaults, ...confirmed.current }
     setValues((current) => ({ ...defaults, ...current }))
     setSaved((current) => ({ ...defaults, ...current }))
   }
@@ -330,9 +362,11 @@ export function MediaScreen({
   async function removeSelected() {
     if (selectedIds.length === 0 || pending) return
 
-    setPending(true)
-
     const ids = selectedIds
+    const settled = await Promise.all(ids.map((id) => queue.settle(saveKey("media", id))))
+    if (settled.some((ok) => !ok)) return
+
+    setPending(true)
     const results = await track(Promise.all(ids.map((id) => removeMedia({ id, path: "/media" }))), {
       pending: `Deleting ${ids.length} media file${ids.length === 1 ? "" : "s"}…`,
       success: (entries) => {
@@ -347,6 +381,10 @@ export function MediaScreen({
     setPending(false)
     setConfirmBulkDelete(false)
     if (removed.size > 0) invalidatePickers()
+    for (const id of removed) {
+      delete confirmed.current[id]
+      queue.forget(saveKey("media", id))
+    }
     setRecords((current) => current.filter((record) => !removed.has(record.id)))
     setSelectedIds([])
   }
@@ -367,80 +405,68 @@ export function MediaScreen({
     }
   }
 
-  async function save() {
-    if (!active || pending) return
+  function enqueueMedia(record: Media, recordValues: FormValues): Promise<boolean> {
+    const id = record.id
+    const snapshot = cloneValues(recordValues)
 
-    setPending(true)
+    setSaved((current) => ({ ...current, [id]: cloneValues(snapshot) }))
 
-    const patch = patchFor(activeValues)
-    const result = await trackResult(saveMedia({ id: active.id, patch, path: "/media" }), {
-      pending: `Saving “${patch.original_filename}”…`,
-      success: `“${patch.original_filename}” saved`,
+    return queue.enqueue({
+      key: saveKey("media", id),
+      subject: `“${asString(snapshot.original_filename) || record.original_filename}”`,
+      payload: snapshot,
+      expectedVersionId: null,
+      run: () =>
+        saveMedia({
+          id,
+          patch: patchFor(snapshot),
+          path: "/media",
+        }),
     })
+  }
 
-    setPending(false)
-
-    if (!result.ok) return
-
-    invalidatePickers()
-    setRecords((current) =>
-      current.map((record) => (record.id === result.data.id ? result.data : record)),
-    )
-    setSaved((current) => ({ ...current, [active.id]: cloneValues(activeValues) }))
+  function save(): Promise<boolean> {
+    if (!active || pending) return Promise.resolve(false)
+    return enqueueMedia(active, activeValues)
   }
 
   /**
    * Persist every dirty row, for the unsaved-changes guard: its Save must not
    * write only the open row and lose the others' edits.
    */
-  async function saveAll(): Promise<boolean> {
-    if (pending) return false
+  function saveAll(): Promise<boolean> {
+    if (pending) return Promise.resolve(false)
 
-    const jobs = records.filter((record) => !isSameValues(values[record.id], saved[record.id]))
-    if (jobs.length === 0) return true
+    const jobs = records
+      .filter((record) => !isSameValues(values[record.id], saved[record.id]))
+      .map((record) => enqueueMedia(record, values[record.id]))
 
-    setPending(true)
-
-    try {
-      const results = await track(
-        Promise.all(
-          jobs.map((record) =>
-            saveMedia({ id: record.id, patch: patchFor(values[record.id]), path: "/media" }),
-          ),
-        ).then((results) => {
-          const failure = results.find((result) => !result.ok)
-          if (failure && !failure.ok) throw new Error(failure.message)
-          return results
-        }),
-        {
-          pending: jobs.length > 1 ? "Saving changes…" : "Saving…",
-          success: "Changes saved",
-        },
-      )
-
-      invalidatePickers()
-      setRecords((current) =>
-        current.map((record) => {
-          const index = jobs.findIndex((job) => job.id === record.id)
-          const result = index >= 0 ? results[index] : undefined
-          return result?.ok ? result.data : record
-        }),
-      )
-      setSaved((current) => {
-        const next = { ...current }
-        jobs.forEach((record) => {
-          next[record.id] = cloneValues(values[record.id])
-        })
-        return next
-      })
-
-      return true
-    } catch {
-      return false
-    } finally {
-      setPending(false)
-    }
+    if (jobs.length === 0) return Promise.resolve(true)
+    return Promise.all(jobs).then((results) => results.every(Boolean))
   }
+
+  useSaveEvents((event) => {
+    const { collection, id } = parseSaveKey(event.key)
+    if (collection !== "media") return
+
+    if (event.type === "failure") {
+      setSaved((current) => ({
+        ...current,
+        [id]: cloneValues(confirmed.current[id] ?? {}),
+      }))
+      return
+    }
+
+    const result = event.result
+    if ("draft_version_id" in result) return
+
+    confirmed.current[id] = cloneValues(event.payload)
+    if (event.final) {
+      setSaved((current) => ({ ...current, [id]: cloneValues(event.payload) }))
+    }
+    invalidatePickers()
+    setRecords((current) => current.map((record) => (record.id === id ? result : record)))
+  })
 
   function discard() {
     if (!active) return
@@ -449,6 +475,8 @@ export function MediaScreen({
 
   async function remove() {
     if (!active || pending) return
+    const key = saveKey("media", active.id)
+    if (!(await queue.settle(key))) return
 
     setPending(true)
 
@@ -464,6 +492,8 @@ export function MediaScreen({
     if (!result.ok) return
 
     invalidatePickers()
+    delete confirmed.current[removedId]
+    queue.forget(saveKey("media", removedId))
     const remaining = records.filter((record) => record.id !== removedId)
     setRecords(remaining)
 
@@ -970,7 +1000,7 @@ export function MediaScreen({
                 <EditorActionBar
                   dirty={dirty}
                   pending={pending}
-                  saving={pending}
+                  saving={false}
                   onDiscard={discard}
                   onSave={save}
                 />
@@ -1056,7 +1086,13 @@ export function MediaScreen({
         </DialogContent>
       </Dialog>
 
-      <UnsavedChangesGuard dirty={anyDirty} onSave={saveAll} />
+      <UnsavedChangesGuard
+        dirty={anyDirty}
+        onSave={() => {
+          void saveAll()
+          return Promise.resolve(true)
+        }}
+      />
     </div>
   )
 }

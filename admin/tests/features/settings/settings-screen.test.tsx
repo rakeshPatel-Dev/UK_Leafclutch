@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -32,6 +32,7 @@ vi.mock("@/hooks/use-action-toast", () => ({
   }),
 }))
 
+import { renderWithQuery } from "../../support/render"
 import { SettingsScreen } from "@/features/settings/settings-screen"
 import { SETTINGS_TABS } from "@/config/settings-fields"
 import type { LoadedSingleton } from "@/lib/api/content"
@@ -85,7 +86,7 @@ beforeEach(() => {
 
 describe("site settings", () => {
   it("heads the screen as one settings record and describes the active tab", () => {
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     expect(screen.getByRole("heading", { name: "Site settings" })).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: FIRST.title })).toHaveAttribute("aria-selected", "true")
@@ -95,7 +96,7 @@ describe("site settings", () => {
   })
 
   it("offers a tab for every settings section", () => {
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     const tabs = screen.getByRole("tablist", { name: "Site settings" })
 
@@ -106,13 +107,13 @@ describe("site settings", () => {
   })
 
   it("shows the active tab's fields", () => {
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     expect(screen.getByLabelText(new RegExp(FIRST_FIELD.label))).toBeInTheDocument()
   })
 
   it("switches panel when another tab is chosen", async () => {
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     await userEvent.click(screen.getByRole("tab", { name: new RegExp(SECOND.title) }))
 
@@ -121,7 +122,7 @@ describe("site settings", () => {
   })
 
   it("confirms that publishing applies to every settings tab", async () => {
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     await userEvent.click(screen.getByRole("button", { name: "Publish site settings" }))
     const dialog = await screen.findByRole("dialog")
@@ -150,7 +151,7 @@ describe("site settings", () => {
         },
       ],
     })
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     await userEvent.click(screen.getByRole("button", { name: /Show version history/ }))
 
@@ -185,7 +186,7 @@ describe("site settings", () => {
         data: { collection: "site-settings", legal_name: "Old Leafclutch Ltd" },
       },
     })
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     await userEvent.click(screen.getByRole("button", { name: /Show version history/ }))
     const history = await screen.findByRole("dialog")
@@ -204,7 +205,7 @@ describe("site settings", () => {
 
   it("saves an edit as the settings draft", async () => {
     const field = FIRST_FIELD
-    render(<SettingsScreen settings={settings()} />)
+    renderWithQuery(<SettingsScreen settings={settings()} />)
 
     const input = screen.getByLabelText(new RegExp(field.label))
     await userEvent.clear(input)
@@ -223,5 +224,35 @@ describe("site settings", () => {
         }),
       ),
     )
+  })
+
+  it("clears the unsaved marker immediately and restores it if the queued save fails", async () => {
+    let resolveSave!: (value: unknown) => void
+    actions.saveContentDraft.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve
+      }),
+    )
+
+    const field = FIRST_FIELD
+    renderWithQuery(<SettingsScreen settings={settings()} />)
+
+    const input = screen.getByLabelText(new RegExp(field.label))
+    await userEvent.clear(input)
+    await userEvent.type(input, " Holdings")
+
+    const saveButton = screen.getAllByRole("button", { name: "Save changes" })[0]
+    expect(saveButton).toBeEnabled()
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument()
+
+    await userEvent.click(saveButton)
+
+    expect(saveButton).toBeDisabled()
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument()
+
+    resolveSave({ ok: false, message: "Network down", kind: "network" })
+
+    await waitFor(() => expect(saveButton).toBeEnabled())
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument()
   })
 })

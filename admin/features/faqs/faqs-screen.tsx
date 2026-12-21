@@ -40,6 +40,7 @@ import {
 } from "lucide-react"
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 
+import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { useSession } from "@/components/providers/session-provider"
 import { AnimatedList } from "@/components/shared/animated-list"
 import { Chip } from "@/components/shared/chip"
@@ -105,13 +106,13 @@ import {
   type ContentState,
 } from "@/lib/content-state"
 import { asString, cloneValues, getFieldValue, isSameValues, setFieldValue } from "@/lib/forms"
+import { parseSaveKey, saveKey } from "@/lib/save-queue"
 import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
 import { countByState, filterFaqs, type FaqStateFilter } from "./group-faqs"
 
-type Busy =
-  "create" | "save" | "submit" | "publish" | "unpublish" | "delete" | "reorder" | "restore"
+type Busy = "create" | "submit" | "publish" | "unpublish" | "delete" | "reorder" | "restore"
 
 const FILTERS: { value: FaqStateFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -263,13 +264,39 @@ function FaqRow({
 }
 
 export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
-  const [records, setRecords] = useState<ContentRecord[]>(faqs.records)
-  const [values, setValues] = useState(() => cloneValues(faqs.values))
+  const queue = useSaveQueue()
+  const [initial] = useState(() => {
+    const values = cloneValues(faqs.values)
+    const confirmed = cloneValues(faqs.values)
+    let records = [...faqs.records]
+    const entries = queue
+      .getSnapshot()
+      .entries.filter((entry) => parseSaveKey(entry.key).collection === "faqs")
+
+    for (const entry of entries) {
+      const { id } = parseSaveKey(entry.key)
+      const payload = cloneValues(entry.payload)
+
+      if (entry.status === "failed") continue
+
+      values[id] = payload
+      if (entry.status === "succeeded" && entry.result && "draft_version_id" in entry.result) {
+        const result = entry.result
+        confirmed[id] = payload
+        records = records.map((item) => (item.id === id ? result : item))
+      }
+    }
+
+    return { values, confirmed, records }
+  })
+  const [records, setRecords] = useState(initial.records)
+  const [values, setValues] = useState(initial.values)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<FormValues>({})
   const [query, setQuery] = useState("")
   const [state, setState] = useState<FaqStateFilter>("all")
   const [busy, setBusy] = useState<Busy | null>(null)
+  const confirmed = useRef<Record<string, FormValues>>(initial.confirmed)
   const [confirmUnpublish, setConfirmUnpublish] = useState<ContentRecord | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<ContentRecord | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -319,8 +346,11 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
   }
 
   function openFaq(id: string) {
+    const entry = queue
+      .getSnapshot()
+      .entries.find((item) => item.key === saveKey("faqs", id) && item.status !== "succeeded")
     setSelectedId(id)
-    setDraft(cloneValues(values[id] ?? {}))
+    setDraft(cloneValues(entry ? entry.payload : (values[id] ?? {})))
     inReviewEdit.reset()
   }
 
@@ -340,7 +370,12 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
   }
 
   function discard() {
-    if (selectedId) setDraft(cloneValues(values[selectedId] ?? {}))
+    if (selectedId) {
+      const key = saveKey("faqs", selectedId)
+      const entry = queue.getSnapshot().entries.find((item) => item.key === key)
+      if (entry?.status === "failed") queue.forget(key)
+      setDraft(cloneValues(values[selectedId] ?? {}))
+    }
     inReviewEdit.reset()
   }
 
@@ -369,6 +404,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     if (!result.ok) return
 
     const { record, values: created } = result.data
+    confirmed.current[record.id] = cloneValues(created)
 
     setRecords((current) => [...current, record])
     setValues((current) => ({ ...current, [record.id]: created }))
@@ -376,37 +412,57 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     setDraft(cloneValues(created))
   }
 
-  async function save(): Promise<boolean> {
-    if (!selected || pending) return false
+  function save(): Promise<boolean> {
+    if (!selected || pending) return Promise.resolve(false)
 
-    setBusy("save")
+    const snapshot = cloneValues(draft)
+    const id = selected.id
 
-    const result = await trackResult(
-      saveContentDraft({
-        collection: "faqs",
-        id: selected.id,
-        data: draft,
-        expectedVersionId: selected.draft_version_id,
-        path: "/faqs",
-        record: selected,
-      }),
-      { pending: "Saving FAQ…", success: "FAQ saved" },
-    )
+    setValues((current) => ({ ...current, [id]: cloneValues(snapshot) }))
 
-    setBusy(null)
-
-    if (!result.ok) return false
-
-    inReviewEdit.reset()
-    setRecords((current) =>
-      current.map((entry) => (entry.id === selected.id ? result.data : entry)),
-    )
-    setValues((current) => ({ ...current, [selected.id]: cloneValues(draft) }))
-    return true
+    return queue.enqueue({
+      key: saveKey("faqs", id),
+      subject: "FAQ",
+      payload: snapshot,
+      expectedVersionId: selected.draft_version_id,
+      run: (expectedVersionId) =>
+        saveContentDraft({
+          collection: "faqs",
+          id,
+          data: snapshot,
+          expectedVersionId,
+          path: "/faqs",
+          record: selected,
+        }),
+    })
   }
+
+  useSaveEvents((event) => {
+    const { collection, id } = parseSaveKey(event.key)
+    if (collection !== "faqs") return
+
+    if (event.type === "failure") {
+      setValues((current) => ({
+        ...current,
+        [id]: cloneValues(confirmed.current[id] ?? {}),
+      }))
+      return
+    }
+
+    if (!("draft_version_id" in event.result)) return
+
+    const result = event.result
+    confirmed.current[id] = cloneValues(event.payload)
+    inReviewEdit.reset()
+    setRecords((current) => current.map((entry) => (entry.id === id ? result : entry)))
+    if (event.final) {
+      setValues((current) => ({ ...current, [id]: cloneValues(event.payload) }))
+    }
+  })
 
   async function submit(id: string) {
     if (pending) return
+    if (!(await queue.settle(saveKey("faqs", id)))) return
 
     setBusy("submit")
 
@@ -424,6 +480,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
   async function publish(id: string) {
     if (pending) return
+    if (!(await queue.settle(saveKey("faqs", id)))) return
 
     setBusy("publish")
 
@@ -443,6 +500,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     if (!confirmUnpublish || pending) return
 
     const id = confirmUnpublish.id
+    if (!(await queue.settle(saveKey("faqs", id)))) return
     setBusy("unpublish")
 
     const result = await trackResult(
@@ -455,6 +513,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
     if (!result.ok) return
 
+    confirmed.current[id] = cloneValues(result.data.values)
+    queue.forget(saveKey("faqs", id))
     setRecords((current) => current.map((entry) => (entry.id === id ? result.data.record : entry)))
     setValues((current) => ({ ...current, [id]: result.data.values }))
     if (selectedId === id) setDraft(cloneValues(result.data.values))
@@ -464,6 +524,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
     if (!confirmDelete || pending) return
 
     const id = confirmDelete.id
+    if (!(await queue.settle(saveKey("faqs", id)))) return
     setBusy("delete")
 
     const result = await trackResult(
@@ -476,6 +537,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
     if (!result.ok) return
 
+    delete confirmed.current[id]
+    queue.forget(saveKey("faqs", id))
     setRecords((current) => current.filter((entry) => entry.id !== id))
     setValues((current) => without(current, id))
     if (selectedId === id) closeFaq()
@@ -590,6 +653,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
   async function restore(versionId: string) {
     if (!historyFor || pending) return
+    const key = saveKey("faqs", historyFor.id)
+    if (!(await queue.settle(key))) return
 
     setBusy("restore")
 
@@ -609,6 +674,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
 
     const { record: next, values: nextValues } = result.data
 
+    confirmed.current[next.id] = cloneValues(nextValues)
+    queue.forget(key)
     setRecords((current) => current.map((entry) => (entry.id === next.id ? next : entry)))
     setValues((current) => ({ ...current, [next.id]: nextValues }))
     if (selectedId === next.id) setDraft(cloneValues(nextValues))
@@ -944,7 +1011,7 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
                     <EditorActionBar
                       dirty={draftDirty}
                       pending={pending}
-                      saving={busy === "save"}
+                      saving={false}
                       onDiscard={discard}
                       onSave={() => void save()}
                     />
@@ -1005,7 +1072,13 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         onContinue={inReviewEdit.continueEditing}
       />
 
-      <UnsavedChangesGuard dirty={draftDirty} onSave={save} />
+      <UnsavedChangesGuard
+        dirty={draftDirty}
+        onSave={() => {
+          void save()
+          return Promise.resolve(true)
+        }}
+      />
 
       <Dialog
         open={historyOpen}
