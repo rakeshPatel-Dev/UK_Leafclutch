@@ -25,7 +25,7 @@ function isEmptyValue(value: FormValue | undefined): boolean {
   )
 }
 
-function diffState(
+export function diffFieldState(
   current: FormValue | undefined,
   previous: FormValue | undefined,
 ): "added" | "removed" | "changed" | null {
@@ -48,7 +48,7 @@ function getFieldVisualState({
   baseline: FormValue | undefined
   isVersionView: boolean
 }): FieldVisualState {
-  if (isVersionView) return diffState(current, previous)
+  if (isVersionView) return diffFieldState(current, previous)
   if (baseline === undefined) return null
   return JSON.stringify(current ?? null) === JSON.stringify(baseline ?? null) ? null : "dirty"
 }

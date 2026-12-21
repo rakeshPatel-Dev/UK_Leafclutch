@@ -47,7 +47,6 @@ import type { FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 
 const TAB_IDS = SETTINGS_TABS.map((tab) => tab.id)
-const ALL_GROUPS = SETTINGS_TABS.flatMap((tab) => tab.groups)
 
 /** A settings version stores the whole singleton payload, not a section wrapper. */
 function versionValues(version: ContentVersion): FormValues {
@@ -654,11 +653,13 @@ export function SettingsScreen({ settings }: { settings: LoadedSingleton }) {
         previous={versionSnapshot.previous}
         loading={versionSnapshot.loading}
         error={versionSnapshot.error}
-        groups={ALL_GROUPS}
+        tabs={SETTINGS_TABS}
         values={versionValues}
         idPrefix="settings-version"
         onClose={versionSnapshot.close}
         onBack={backFromVersion}
+        publishedVersionId={record.published_version_id}
+        draftVersionId={record.draft_version_id}
         embedded
       />
     </div>

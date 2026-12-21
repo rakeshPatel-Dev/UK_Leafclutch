@@ -1712,6 +1712,8 @@ export function CollectionScreen({
         idPrefix="version"
         onClose={versionSnapshot.close}
         onBack={backFromVersion}
+        publishedVersionId={record?.published_version_id ?? null}
+        draftVersionId={record?.draft_version_id ?? null}
       />
     </div>
   )

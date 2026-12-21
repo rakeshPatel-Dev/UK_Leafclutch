@@ -1128,6 +1128,8 @@ export function FaqsScreen({ faqs }: { faqs: LoadedCollection }) {
         idPrefix="faq-version"
         onClose={versionSnapshot.close}
         onBack={backFromVersion}
+        publishedVersionId={historyFor?.published_version_id ?? null}
+        draftVersionId={historyFor?.draft_version_id ?? null}
       />
     </div>
   )

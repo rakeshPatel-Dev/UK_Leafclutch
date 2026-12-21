@@ -669,6 +669,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         idPrefix="section-version"
         onClose={versionSnapshot.close}
         onBack={backFromVersion}
+        publishedVersionId={published[active]}
+        draftVersionId={versions[active]}
       />
 
       <ConfirmDialog

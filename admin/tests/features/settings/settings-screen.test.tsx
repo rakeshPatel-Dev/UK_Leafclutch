@@ -199,7 +199,7 @@ describe("site settings", () => {
     })
     const snapshot = await screen.findByRole("dialog")
     expect(within(snapshot).getByText("Version 3")).toBeInTheDocument()
-    expect(within(snapshot).getByText(/Read-only\./)).toBeInTheDocument()
+    expect(within(snapshot).getByText(/Read-only/)).toBeInTheDocument()
     expect(within(snapshot).getByDisplayValue("Old Leafclutch Ltd")).toBeInTheDocument()
   })
 
