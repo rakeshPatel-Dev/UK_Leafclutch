@@ -1,6 +1,7 @@
 "use client"
 
 import { LayoutGroup, motion } from "framer-motion"
+import { EyeOff, Globe2, Send } from "lucide-react"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { EditorActionBar } from "@/components/shared/editor-action-bar"
 import { useRef, useState, type KeyboardEvent } from "react"
@@ -10,9 +11,16 @@ import { useVersionSnapshot, VersionSnapshotDialog } from "@/features/content/ve
 import { useActionToast } from "@/hooks/use-action-toast"
 import { useInReviewEdit } from "@/hooks/use-in-review-edit"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { loadContentVersions, rollbackContentRecord, saveContentDraft } from "@/lib/actions/content"
+import {
+  loadContentVersions,
+  publishContentRecord,
+  rollbackContentRecord,
+  saveContentDraft,
+  submitContentRecord,
+  unpublishContentRecord,
+} from "@/lib/actions/content"
 import type { LoadedSection, SectionMeta } from "@/lib/api/content"
-import type { ContentVersion, ContentVersionSummary } from "@/lib/api/types"
+import type { ContentStatus, ContentVersion, ContentVersionSummary } from "@/lib/api/types"
 import {
   CONTENT_STATE_TONES,
   contentState,
@@ -28,6 +36,7 @@ import type { FormValue, FormValues } from "@/lib/types/forms"
 import { cn } from "@/lib/utils"
 import { useSaveEvents, useSaveQueue } from "@/components/providers/save-queue-provider"
 import { useSession } from "@/components/providers/session-provider"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { InReviewEditDialog } from "@/components/shared/in-review-edit-dialog"
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-changes-guard"
 import { TabIndicator } from "@/components/shared/tab-indicator"
@@ -77,6 +86,12 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
     const versions = Object.fromEntries(
       SECTION_KEYS.map((key) => [key, sections[key]?.record.draft_version_id ?? null]),
     ) as Record<SectionKey, string | null>
+    const published = Object.fromEntries(
+      SECTION_KEYS.map((key) => [key, sections[key]?.record.published_version_id ?? null]),
+    ) as Record<SectionKey, string | null>
+    const draftStates = Object.fromEntries(
+      SECTION_KEYS.map((key) => [key, sections[key]?.record.draft_state ?? "draft"]),
+    ) as Record<SectionKey, ContentStatus>
 
     for (const key of SECTION_KEYS) {
       const recordId = sections[key]?.record.id
@@ -99,6 +114,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         const record = entry.result
         confirmed[key] = cloneValues(payload)
         versions[key] = record.draft_version_id
+        published[key] = record.published_version_id
+        draftStates[key] = record.draft_state
         meta[key] = {
           status: contentState(record),
           revision: record.revision,
@@ -108,14 +125,17 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
       }
     }
 
-    return { values, saved, meta, versions, confirmed }
+    return { values, saved, meta, versions, published, draftStates, confirmed }
   })
   const [active, setActive] = useState<SectionKey>("hero")
   const [values, setValues] = useState(initial.values)
   const [saved, setSaved] = useState(initial.saved)
   const [meta, setMeta] = useState(initial.meta)
   const [versions, setVersions] = useState(initial.versions)
-  const [busy, setBusy] = useState<"restore" | null>(null)
+  const [published, setPublished] = useState(initial.published)
+  const [draftStates, setDraftStates] = useState(initial.draftStates)
+  const [busy, setBusy] = useState<"restore" | "submit" | "publish" | "unpublish" | null>(null)
+  const [confirmUnpublish, setConfirmUnpublish] = useState<SectionKey | null>(null)
   const pending = busy !== null
   const confirmed = useRef<Record<SectionKey, FormValues>>(initial.confirmed)
   const inReviewEdit = useInReviewEdit()
@@ -155,6 +175,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
 
   function applyRecord(key: SectionKey, record: ContentRecord) {
     setVersions((current) => ({ ...current, [key]: record.draft_version_id }))
+    setPublished((current) => ({ ...current, [key]: record.published_version_id }))
+    setDraftStates((current) => ({ ...current, [key]: record.draft_state }))
     setMeta((current) => ({
       ...current,
       [key]: {
@@ -299,6 +321,114 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
     setHistoryOpen(false)
   }
 
+  async function submitForReview() {
+    const key = active
+    const section = sections[key]
+    if (!section || pending) return
+
+    setBusy("submit")
+
+    if (dirty[key] && !(await persistSection(key))) {
+      setBusy(null)
+      return
+    }
+    if (!(await queue.settle(keyFor(key)))) {
+      setBusy(null)
+      return
+    }
+
+    const result = await trackResult(
+      submitContentRecord({
+        collection: "page-sections",
+        id: section.record.id,
+        path: "/sections",
+      }),
+      {
+        pending: `Sending ${SECTION_DEFINITIONS[key].title} for review…`,
+        success: `${SECTION_DEFINITIONS[key].title} sent for review`,
+      },
+    )
+
+    setBusy(null)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    applyRecord(key, result.data)
+  }
+
+  async function publish() {
+    const key = active
+    const section = sections[key]
+    if (!section || pending) return
+
+    setBusy("publish")
+
+    if (dirty[key] && !(await persistSection(key))) {
+      setBusy(null)
+      return
+    }
+    if (!(await queue.settle(keyFor(key)))) {
+      setBusy(null)
+      return
+    }
+
+    const result = await trackResult(
+      publishContentRecord({
+        collection: "page-sections",
+        id: section.record.id,
+        path: "/sections",
+      }),
+      {
+        pending: `Publishing ${SECTION_DEFINITIONS[key].title}…`,
+        success: `${SECTION_DEFINITIONS[key].title} published`,
+      },
+    )
+
+    setBusy(null)
+
+    if (!result.ok) return
+
+    inReviewEdit.reset()
+    applyRecord(key, result.data)
+  }
+
+  async function unpublish() {
+    const key = confirmUnpublish
+    const section = key ? sections[key] : undefined
+    if (!key || !section || pending) return
+    const saveId = keyFor(key)
+    if (!(await queue.settle(saveId))) return
+
+    setBusy("unpublish")
+
+    const result = await trackResult(
+      unpublishContentRecord({
+        collection: "page-sections",
+        id: section.record.id,
+        path: "/sections",
+      }),
+      {
+        pending: `Unpublishing ${SECTION_DEFINITIONS[key].title}…`,
+        success: `${SECTION_DEFINITIONS[key].title} unpublished`,
+      },
+    )
+
+    setBusy(null)
+    setConfirmUnpublish(null)
+
+    if (!result.ok) return
+
+    const { record, values: nextValues } = result.data
+    const payload = asFormValues((nextValues as { payload?: FormValue }).payload)
+
+    queue.forget(saveId)
+    confirmed.current[key] = cloneValues(payload)
+    setValues((current) => ({ ...current, [key]: payload }))
+    setSaved((current) => ({ ...current, [key]: cloneValues(payload) }))
+    applyRecord(key, record)
+  }
+
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, key: SectionKey) {
     const index = SECTION_KEYS.indexOf(key)
     const forwardKey = verticalTabs ? "ArrowDown" : "ArrowRight"
@@ -325,6 +455,10 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
 
   const activeDefinition = SECTION_DEFINITIONS[active]
   const activeMeta = meta[active]
+  const canSubmit =
+    !isAdmin && activeMeta.status !== "published" && draftStates[active] !== "in_review"
+  const canPublish = isAdmin && activeMeta.status !== "published"
+  const canUnpublish = isAdmin && published[active] !== null
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full flex-col lg:overflow-hidden">
@@ -342,6 +476,40 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               onDiscard={() => discardSection(active)}
               onSave={() => void saveSection(active)}
             />
+            {canSubmit ? (
+              <Button
+                type="button"
+                variant="warning"
+                disabled={pending}
+                onClick={() => void submitForReview()}
+              >
+                <Send aria-hidden="true" className="size-4" />
+                {busy === "submit" ? "Submitting…" : "Submit for review"}
+              </Button>
+            ) : null}
+            {canPublish ? (
+              <Button
+                type="button"
+                variant="success"
+                disabled={pending}
+                onClick={() => void publish()}
+              >
+                <Globe2 aria-hidden="true" className="size-4" />
+                {busy === "publish" ? "Publishing…" : "Publish"}
+              </Button>
+            ) : null}
+            {canUnpublish ? (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={pending || dirty[active]}
+                title={dirty[active] ? "Save or discard your changes first" : undefined}
+                onClick={() => setConfirmUnpublish(active)}
+              >
+                <EyeOff aria-hidden="true" className="size-4" />
+                {busy === "unpublish" ? "Unpublishing…" : "Unpublish"}
+              </Button>
+            ) : null}
           </div>
         }
         footer={
@@ -433,11 +601,8 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               idPrefix={`section-${active}`}
               onChange={(next) => {
                 const key = active
-                inReviewEdit.intercept(
-                  key,
-                  sections[key]?.record.draft_state === "in_review",
-                  next,
-                  (value) => setValues((current) => ({ ...current, [key]: value })),
+                inReviewEdit.intercept(key, draftStates[key] === "in_review", next, (value) =>
+                  setValues((current) => ({ ...current, [key]: value })),
                 )
               }}
             />
@@ -476,7 +641,7 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
               versions={historyVersions}
               loading={historyLoading}
               error={historyError}
-              publishedVersionId={sections[active]?.record.published_version_id ?? null}
+              publishedVersionId={published[active]}
               draftVersionId={versions[active]}
               canRestore={isAdmin}
               pending={pending}
@@ -504,6 +669,24 @@ export function SectionsEditor({ sections }: { sections: Record<SectionKey, Load
         idPrefix="section-version"
         onClose={versionSnapshot.close}
         onBack={backFromVersion}
+      />
+
+      <ConfirmDialog
+        open={confirmUnpublish !== null}
+        onOpenChange={(next) => {
+          if (!next) setConfirmUnpublish(null)
+        }}
+        title="Unpublish this section?"
+        description={
+          confirmUnpublish
+            ? `${SECTION_DEFINITIONS[confirmUnpublish].title} leaves the public site until you publish it again. A draft copy is kept.`
+            : ""
+        }
+        confirmLabel="Unpublish section"
+        pendingLabel="Unpublishing…"
+        pending={pending}
+        confirmIcon={EyeOff}
+        onConfirm={unpublish}
       />
     </div>
   )
